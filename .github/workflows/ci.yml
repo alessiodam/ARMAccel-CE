@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CEDEV_URL: https://github.com/CE-Programming/toolchain/releases/download/v15.0/CEdev-Linux.tar.gz
+  CEDEV_SHA256: 85f4794a617b134249a9cba8a084414e86e16d2a68377b1d72ace30c636dbdf9
+  CLANG_FORMAT_VERSION: 23.1.5
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git ls-files '*.c' '*.h' ':!fw/crypto/x25519' | xargs pipx run "clang-format==$CLANG_FORMAT_VERSION" --dry-run --Werror
+
+  firmware:
+    name: Firmware tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Arm compiler and QEMU
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi qemu-system-arm
+      - run: make -C test/firmware
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ARMAccel
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: alessiodam/CEUI
+          ref: 12e5f86f6cf2c8c20e92d3e9c9e0d12bde2d3f4a
+          path: CEUI
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: alessiodam/CE_app_tools
+          ref: f851f02ed8d9173c10b1160fc07f66f50eb403f7
+          path: CE_app_tools
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: alessiodam/toolchain_libify
+          ref: fa3f72a8438a75a4563461c02f4ebf2d4e36a9cd # v1.1.3
+          path: toolchain_libify
+          persist-credentials: false
+      - name: Install the Arm compiler
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Install the CE toolchain
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o cedev.tar.gz "$CEDEV_URL"
+          echo "$CEDEV_SHA256  cedev.tar.gz" | sha256sum -c
+          tar xzf cedev.tar.gz
+          echo "$RUNNER_TEMP/CEdev/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+      - name: Install ce-libify
+        run: make -C toolchain_libify install CEDEV="$RUNNER_TEMP/CEdev" PYTHON=python3
+      - name: Build
+        run: ARMAccel/tools/release/build.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: armaccel
+          path: release
+          if-no-files-found: error

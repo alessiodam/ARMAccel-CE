@@ -1,0 +1,11 @@
+fw/build/
+test/firmware/build/
+bin/
+obj/
+/lib/build/
+/dist/
+/site/
+/.cache/
+__pycache__/
+.vscode/
+/fw/vendor/

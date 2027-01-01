@@ -1,0 +1,7 @@
+name = "ARMACCEL"
+lib-version = 1
+src = "."
+headers = "."
+exports = "exports.txt"
+header = ["armaccel.h", "armaccel_proto.h"]
+prefix = ["armaccel_"]

@@ -1,0 +1,281 @@
+--- a/core/arm/armmem.c
++++ b/core/arm/armmem.c
+@@ -8,6 +8,10 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++/* Measured on a calculator: the watchdog takes about 4.5 ms to accept a write. */
++#define ARM_WATCHDOG_SYNC_CYCLES UINT64_C(216000)
++static uint64_t arm_watchdog_busy_until;
++
+ #define FLASH_REGION_SIZE      (FLASH_SIZE      >> 4)
+ #define FLASH_ROW_SIZE         (FLASH_PAGE_SIZE << 2)
+ 
+@@ -544,7 +548,7 @@
+                 break;
+             }
+             case ID_WDT:
+-                break;
++                return offset == 1 && arm->cycles < arm_watchdog_busy_until ? UINT32_C(1) << 31 : 0;
+             case ID_RTC:
+                 return 0;
+             case ID_EIC:
+@@ -562,6 +566,9 @@
+         }
+     } else if (unlikely(addr < HPB2_ADDR)) { // Peripheral Bridge B
+         if (addr < (uint32_t)DSU) { // PAC1
++            if (addr - (uint32_t)PAC1 <= PAC_WPSET_OFFSET) {
++                return 0;
++            }
+         } else if (addr < (uint32_t)NVMCTRL) { // DSU
+         } else if (addr < (uint32_t)PORT) {
+             NVMCTRL_Type *nvmctrl = &arm->mem.nvmctrl;
+@@ -764,8 +771,10 @@
+             case ID_TC4:
+             case ID_TC5:
+                 break;
+-            case ID_ADC:
+-                break;
++            case ID_ADC: {
++                static uint32_t samples;
++                return offset == ADC_INTFLAG_OFFSET >> 2 ? 1 | (40000 + (samples++ * 37) % 100) << 16 : 0;
++            }
+             case ID_DAC:
+                 break;
+             case ID_PTC:
+@@ -911,6 +920,8 @@
+ }
+ #endif
+ 
++uint64_t arm_watchdog_deadline;
++
+ static void arm_mem_store_any(arm_t *arm, uint32_t val, uint32_t mask, uint32_t addr) {
+     uint8_t offset = addr >> 2 & 0xFF;
+     assert(!((addr & 3) | (val & mask)) &&
+@@ -1021,7 +1032,7 @@
+                     case SYSCTRL_VREG_OFFSET >> 2:
+                         break;
+                     case SYSCTRL_VREF_OFFSET >> 2:
+-                        break;
++                        return;
+                     case SYSCTRL_DPLLCTRLA_OFFSET >> 2:
+                         break;
+                     case SYSCTRL_DPLLRATIO_OFFSET >> 2:
+@@ -1073,7 +1084,14 @@
+                 break;
+             }
+             case ID_WDT:
+-                break;
++                if (offset == 0 && !(mask & 0xFF)) {
++                    arm_watchdog_deadline = val & WDT_CTRL_ENABLE ? arm->cycles + UINT64_C(16) * 48000000 : 0;
++                    arm_watchdog_busy_until = arm->cycles + ARM_WATCHDOG_SYNC_CYCLES;
++                } else if (offset == 2 && (val & 0xFF) == WDT_CLEAR_CLEAR_KEY_Val && arm_watchdog_deadline) {
++                    arm_watchdog_deadline = arm->cycles + UINT64_C(16) * 48000000;
++                    arm_watchdog_busy_until = arm->cycles + ARM_WATCHDOG_SYNC_CYCLES;
++                }
++                return;
+             case ID_RTC:
+                 return;
+             case ID_EIC:
+@@ -1088,6 +1106,9 @@
+         }
+     } else if (unlikely(addr < HPB2_ADDR)) { // Peripheral Bridge B
+         if (addr < (uint32_t)DSU) { // PAC1
++            if (addr - (uint32_t)PAC1 <= PAC_WPSET_OFFSET) {
++                return;
++            }
+         } else if (addr < (uint32_t)NVMCTRL) { // DSU
+         } else if (addr < (uint32_t)PORT) {
+             NVMCTRL_Type *nvmctrl = &arm->mem.nvmctrl;
+@@ -1457,7 +1478,7 @@
+             case ID_TC5:
+                 break;
+             case ID_ADC:
+-                break;
++                return;
+             case ID_DAC:
+                 break;
+             case ID_PTC:
+--- a/core/arm/armmem.h
++++ b/core/arm/armmem.h
+@@ -127,6 +127,8 @@
+ extern "C" {
+ #endif
+ 
++extern uint64_t arm_watchdog_deadline;
++
+ bool arm_mem_init(arm_mem_t *mem);
+ void arm_mem_destroy(arm_mem_t *mem);
+ void arm_mem_reset(arm_mem_t *mem, uint8_t rcause);
+--- a/core/arm/arm.c
++++ b/core/arm/arm.c
+@@ -85,6 +85,7 @@
+ }
+ 
+ static void reset(arm_t *arm, uint8_t rcause) {
++    arm_watchdog_deadline = 0;
+     sync_wake(&arm->sync);
+     arm_mem_reset(&arm->mem, rcause);
+     arm_cpu_reset(arm);
+@@ -134,6 +135,10 @@
+     spsc_queue_entry_t peek;
+     uint16_t val;
+ 
++    if (arm_watchdog_deadline && arm->cycles >= arm_watchdog_deadline) {
++        reset(arm, PM_RCAUSE_WDT);
++    }
++
+ #ifdef COPROC_DEBUG_SUPPORT
+     if (!arm->gdb.stopped &&
+         (!limited || arm->cycles < arm->cycle_limit || arm->gdb.step_pending)) {
+@@ -178,7 +183,7 @@
+     }
+ }
+ 
+-enum { ARM_SPI_EVENT_MAX_QUANTA = 64 };
++enum { ARM_SPI_EVENT_MAX_QUANTA = 0 };
+ 
+ static void service_spi_event(arm_t *arm, uint8_t pending_flag) {
+     /* The coprocessor and ASIC run concurrently on hardware. Hand each frame
+--- a/core/control.c
++++ b/core/control.c
+@@ -1,4 +1,5 @@
+ #include "control.h"
++#include "coproc.h"
+ #include "asic.h"
+ #include "emu.h"
+ #include "mem.h"
+@@ -173,10 +174,13 @@
+             control.readBatteryStatus += (control.readBatteryStatus == 3) ? 1 : 0;
+             control.ports[index] = byte;
+             break;
+-        case 0x0C:
++        case 0x0C: {
++            bool was_held = coproc_held();
+             control.readBatteryStatus = 0;
+             control.ports[index] = byte;
++            coproc_lines_changed(was_held);
+             break;
++        }
+         case 0x0D:
+             /* This bit disables vram and makes it garbage */
+             if (!(byte & (1 << 3))) {
+--- a/core/misc.c
++++ b/core/misc.c
+@@ -1,5 +1,6 @@
+ #include "misc.h"
+ #include "control.h"
++#include "coproc.h"
+ #include "cpu.h"
+ #include "schedule.h"
+ #include "emu.h"
+@@ -309,9 +310,12 @@
+             case 0xB00:
+                 protect.led = byte;
+                 break;
+-            default:
++            default: {
++                bool was_held = coproc_held();
+                 protect.ports[pio & 0xFF] = byte;
++                coproc_lines_changed(was_held);
+                 break;
++            }
+         }
+     }
+ }
+--- a/core/coproc.h
++++ b/core/coproc.h
+@@ -25,6 +25,8 @@
+ void coproc_release(void);
+ #endif
+ void coproc_reset(void);
++bool coproc_held(void);
++void coproc_lines_changed(bool was_held);
+ void coproc_free(void);
+ void coproc_advance(void);
+ void coproc_pause(void);
+--- a/core/coproc.c
++++ b/core/coproc.c
+@@ -2,6 +2,8 @@
+ #include "debug/debug.h"
+ #include "defines.h"
+ #include "emu.h"
++#include "control.h"
++#include "misc.h"
+ #include "interrupt.h"
+ #include "schedule.h"
+ #include "arm/threading.h"
+@@ -54,9 +56,32 @@
+     gui_console_printf("[CEmu] ARM bootloader: %s.\n", description);
+ }
+ 
++bool coproc_held(void) {
++    return (control.ports[0x0C] & 0x04) || (protect.ports[0x0C] & 0x40);
++}
++
++void coproc_lines_changed(bool was_held) {
++    if (coproc.arm && was_held != coproc_held()) {
++        arm_set_time(coproc.arm, coproc_cycle());
++        arm_reset(coproc.arm);
++    }
++}
++
++static void coproc_catch_up(void) {
++    if (coproc_held()) {
++        arm_set_time(coproc.arm, coproc_cycle());
++    } else {
++        arm_run_until(coproc.arm, coproc_cycle());
++    }
++}
++
+ void coproc_advance(void) {
+     if (coproc.arm) {
+-        arm_advance_to(coproc.arm, coproc_cycle());
++        if (coproc_held()) {
++            arm_set_time(coproc.arm, coproc_cycle());
++        } else {
++            arm_advance_to(coproc.arm, coproc_cycle());
++        }
+     }
+ }
+ 
+@@ -192,13 +217,22 @@
+ }
+ 
+ void coproc_spi_select(bool low) {
++    if (coproc.arm) {
++        coproc_catch_up();
++    }
+     arm_spi_sel(coproc.arm, low);
+ }
+ 
+ uint8_t coproc_spi_peek(uint32_t *rxData) {
++    if (coproc.arm) {
++        coproc_catch_up();
++    }
+     return arm_spi_peek(coproc.arm, rxData);
+ }
+ 
+ uint8_t coproc_spi_transfer(uint32_t txData, uint32_t *rxData) {
++    if (coproc.arm) {
++        coproc_catch_up();
++    }
+     return arm_spi_xfer(coproc.arm, txData, rxData);
+ }
+--- a/tests/autotester/headless_cli.cpp
++++ b/tests/autotester/headless_cli.cpp
+@@ -398,6 +398,14 @@
+         }
+         return true;
+     }
++    if (command == "jump") {
++        std::string address;
++        input >> address;
++        cemucore::cpu_flush(std::strtoul(address.c_str(), nullptr, 16), true);
++        cemucore::cpu.halted = 0;
++        respond("OK jump");
++        return true;
++    }
+     if (command == "launch-asm") {
+         std::string name, extra;
+         input >> name;

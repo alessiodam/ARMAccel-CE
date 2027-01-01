@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/alessiodam/ARMAccel-CE/security/advisories/new
+    about: Report security problems privately.
+  - name: Documentation
+    url: https://armaccel-ce.alessiodam.dev/
+    about: Install, use and write kernels.

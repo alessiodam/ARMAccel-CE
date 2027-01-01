@@ -1,0 +1,29 @@
+name: Bug
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens
+      description: Include the exact text on the screen and the steps to get there.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ARMAccel version
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Calculator and OS version
+      placeholder: TI-84 Plus CE Python, 5.8.3
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Result of Check chip
+      description: Open ARMAccel, run Check chip, and copy every line or attach a photo.
