@@ -1,0 +1,24 @@
+ARMAccel for the TI-84 Plus CE Python
+
+Writing firmware can permanently damage the Python chip. Use this at your
+own risk. Charge the calculator first. You need a way to run C programs.
+
+1. Send the files in calculator/ to the calculator. ARMACCEL.8xp is the
+   program. ARMFW.8xv is the compressed firmware. ARMACCEL.8xv and the CE
+   libraries in clibs.8xg are for programs that use the chip. Skip clibs
+   if you already have those libraries.
+2. Unplug USB. Run the ARMACCEL program. It shows the chip and compares
+   versions. Press 1 if it offers to install or update.
+3. Read both warnings. Wait three seconds and press 2nd on the first,
+   then wait three seconds and press ENTER on the second.
+   CLEAR cancels. Once writing begins, do not reset, switch off or remove
+   the battery. Wait for "ARMAccel is running".
+4. Press 1 to delete the ARMFW AppVar and free 42 KB, or CLEAR to keep it
+   and exit. You can also delete the ARMACCEL program yourself. Keep the
+   ARMACCEL library AppVar. Send the program and ARMFW again to update.
+
+TI's Python app is optional. Opening it reinstalls TI's firmware and replaces
+ARMAccel. To use ARMAccel again, repeat the installation.
+
+Instructions and troubleshooting
+https://armaccel-ce.alessiodam.dev/getting-started/install/

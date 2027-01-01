@@ -60,6 +60,12 @@ bool armaccel_run(unsigned entry, unsigned argument);
 uint8_t armaccel_run_result(uint32_t *value);
 uint8_t armaccel_run_wait(uint32_t *value);
 
+bool armaccel_op(uint8_t op, bool in, void *data, size_t size);
+
+// Extends kernel memory to ARMACCEL_POOL_BORROWED_SIZE until the next crypto job takes the upper part back.
+static inline bool armaccel_borrow(void)
+{ return armaccel_op(ARMACCEL_OP_BORROW, false, NULL, 0); }
+
 bool armaccel_adc(uint8_t input, uint8_t average, uint8_t count);
 uint8_t armaccel_adc_result(uint16_t *samples, uint8_t count);
 
@@ -68,7 +74,6 @@ uint8_t armaccel_open_any(void);
 void armaccel_close(void);
 uint8_t armaccel_sync(void);
 bool armaccel_command(const uint8_t cdb[10], bool in, void *data, size_t size);
-bool armaccel_op(uint8_t op, bool in, void *data, size_t size);
 bool armaccel_enter_bootloader(void);
 
 #endif

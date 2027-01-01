@@ -25,6 +25,11 @@
 #define ADC_REQUEST_SIZE 4
 #define BOOT_LOCK_MASK 7
 
+// Last eight bytes of firmware.bin. Keep the protocol and release separate.
+__attribute__((section(".firmware_version"), used)) static const uint8_t release[] = {
+    'A', 'R', 'M', 'F', ARMACCEL_VERSION, FW_RELEASE};
+_Static_assert(sizeof release == 8, "Expected major, minor and patch");
+
 uint8_t reset_cause;
 
 static uint8_t request[REQUEST_SIZE + 1];
@@ -38,7 +43,7 @@ static unsigned argument(unsigned at)
 { return command()[at] | command()[at + 1] << 8; }
 
 static bool in_pool(unsigned offset, unsigned length)
-{ return offset + length <= ARMACCEL_POOL_SIZE; }
+{ return offset + length <= pool_size(); }
 
 static void fill_inquiry(void)
 {
@@ -56,6 +61,7 @@ static void fill_info(void)
   data[1] = reset_cause;
   data[2] = *(volatile uint32_t *)NVMCTRL_USER & BOOT_LOCK_MASK;
   memcpy(data + 4, &cycles, sizeof cycles);
+  memcpy(data + ARMACCEL_INFO_SIZE, release + 5, ARMACCEL_RELEASE_SIZE);
 }
 
 static bool fill_reply(uint8_t op, unsigned length)
@@ -110,8 +116,14 @@ static bool take_plain(uint8_t op)
 {
   unsigned entry = argument(COMMAND_OFFSET), at = argument(COMMAND_SIZE);
 
+  if (op == ARMACCEL_OP_BORROW) {
+    pool_borrow();
+    return true;
+  }
   if (op != ARMACCEL_OP_RUN) return op == 0;
-  if (entry >= ARMACCEL_POOL_SIZE || (entry & 1) || at >= ARMACCEL_POOL_SIZE) return false;
+  // Crypto wiped memory that this kernel may need. The program has to borrow and send it again.
+  if (pool_lost()) return false;
+  if (entry >= pool_size() || (entry & 1) || at >= pool_size()) return false;
   job_queue_kernel(entry, at, command()[COMMAND_TAG]);
   return true;
 }

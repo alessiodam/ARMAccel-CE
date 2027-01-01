@@ -74,7 +74,7 @@ static uint8_t count_primes(primes_t *job, uint32_t *count)
 ```
 
 Call `armaccel_init()` once before this and `armaccel_cleanup()` at the end. Code and data share 16 KB, and offsets count
-from its start.
+from its start: see [Memory and offsets](#memory-and-offsets).
 
 `armaccel_run_wait()` waits for the kernel, for at most 20 seconds. To keep drawing or reading keys in the meantime, call
 `armaccel_run_result()` now and then instead. It returns 0 while the kernel runs, and also when the chip does not answer,
@@ -86,6 +86,99 @@ so give up after 20 seconds. The fractal in `example/all` shows how.
 | `ARMACCEL_JOB_OK` | Finished, the result is valid |
 | `ARMACCEL_JOB_TIMEOUT` | No answer within 20 seconds. Close the chip |
 | `ARMACCEL_JOB_LOST` | The kernel crashed or ran too long, and the chip restarted. Send the kernel again |
+
+## Memory and offsets
+
+Valid offsets are `0x0000` to `0x3FFF`. All 16 KB are for your kernel and its data. You can
+[borrow 8 KB more](#borrow-8-kb-more) from the built-in crypto. The firmware's own RAM is outside this range. `armaccel_proto.h`, which `armaccel.h` includes, names the range:
+
+| Name | Value | Meaning |
+| --- | --- | --- |
+| `ARMACCEL_POOL` | `0x20001000` | Coprocessor address of offset 0 |
+| `ARMACCEL_POOL_SIZE` | `0x4000` | Size in bytes |
+| `ARMACCEL_POOL_BORROWED_SIZE` | `0x6000` | Size in bytes after `armaccel_borrow()` |
+
+The coprocessor address is `ARMACCEL_POOL + offset`. A transfer must also end inside the range.
+
+- **Code uses the same memory.** `kernel.ld` links the kernel at offset 0, so write it there. Put data after it, rounded
+  up to 4 bytes, as `JOB_AT` does above.
+- **`armaccel_run(entry, argument)` takes two offsets.** The kernel receives `argument` as a real pointer.
+- **Align data to 4 bytes** when the kernel reads or writes it as 32-bit values. The firmware does not check this.
+
+To pass a pointer inside a struct, store the coprocessor address in a `uint32_t` and cast it in the kernel. Pointers are
+24 bits on the eZ80, so never put pointer types in a shared struct.
+
+The shared header, `sum_types.h`:
+
+```c
+#include <stdint.h>
+
+typedef struct {
+  uint32_t values; // coprocessor address of an array of uint32_t
+  uint32_t count;
+} sum_t;
+```
+
+The kernel, `sum.c`:
+
+```c
+#include "sum_types.h"
+
+uint32_t kernel(sum_t *job)
+{
+  const uint32_t *values = (const uint32_t *)job->values;
+  uint32_t total = 0;
+
+  for (uint32_t i = 0; i < job->count; i++) total += values[i];
+  return total;
+}
+```
+
+The calculator side:
+
+```c
+#include <armaccel.h>
+#include <sum.h>
+#include "accelkernel/sum_types.h"
+
+#define JOB_AT ((sizeof sum + 3) & ~3u)
+#define VALUES_AT (JOB_AT + sizeof(sum_t)) // sum_t is 8 bytes, so this stays aligned
+
+static uint8_t add_up(const uint32_t *values, uint32_t count, uint32_t *total)
+{
+  sum_t job = {ARMACCEL_POOL + VALUES_AT, count};
+
+  if (count > (ARMACCEL_POOL_SIZE - VALUES_AT) / sizeof *values) return ARMACCEL_JOB_NOT_SENT;
+  if (!armaccel_write(0, sum, sizeof sum) || !armaccel_write(JOB_AT, &job, sizeof job) ||
+      !armaccel_write(VALUES_AT, values, count * sizeof *values) || !armaccel_run(0, JOB_AT))
+    return ARMACCEL_JOB_NOT_SENT;
+  return armaccel_run_wait(total);
+}
+```
+
+### Borrow 8 KB more
+
+The built-in crypto works in the 8 KB after kernel memory. When your program does not need crypto at that moment, call
+`armaccel_borrow()`. Offsets up to `0x5FFF` then work in `armaccel_write()`, `armaccel_read()` and `armaccel_run()`, and
+the new part starts as zeros. It returns false on firmware older than 0.2.0, so you can fall back to 16 KB.
+
+Crypto always works, and takes the memory back when a job starts, also when lwIP-CE starts it. The chip then wipes
+offsets from `0x4000`, refuses them, and refuses every `armaccel_run()`. The first 16 KB stay. To continue, call
+`armaccel_borrow()` again and send everything from `0x4000` on again.
+
+- Put code and data that have to last in the first 16 KB, and large buffers after it.
+- Read results before you start crypto.
+- `armaccel_borrow()` drops a crypto job that is not finished or read. Its status becomes `ARMACCEL_JOB_LOST`.
+- The loan ends when the chip is closed. Nested calls must all be closed first.
+
+A kernel can also use `0x20005000` to `0x20006FFF` as scratch memory while it runs, without borrowing. Do not rely on it
+being zero: it can hold what an earlier kernel left. Crypto data is always wiped before a kernel starts.
+
+**ML-DSA needs kernel memory too.** Key generation, signing and verifying use it as workspace. After the first
+`armaccel_write()` the firmware keeps it for kernels, even when none is running, and ML-DSA returns
+`ARMACCEL_JOB_NO_ROOM`. Run ML-DSA before you send a kernel, or turn the chip off and on again with `armaccel_cleanup()`
+and `armaccel_init()`, then send the kernel again. Nested calls must all be closed first. The other built-in functions do
+not use this memory.
 
 ## When it is worth it
 

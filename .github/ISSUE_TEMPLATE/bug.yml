@@ -22,8 +22,3 @@ body:
       placeholder: TI-84 Plus CE Python, 5.8.3
     validations:
       required: true
-  - type: textarea
-    id: check
-    attributes:
-      label: Result of Check chip
-      description: Open ARMAccel, run Check chip, and copy every line or attach a photo.

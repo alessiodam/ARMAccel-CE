@@ -1,17 +1,18 @@
 #ifndef IMAGES_H
 #define IMAGES_H
 
-#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct {
-  const uint8_t *(*block)(uint16_t number, unsigned *size);
-  uint16_t blocks;
+  const uint8_t *data;
+  unsigned size;
+  const uint8_t *version;
 } image_t;
 
-bool python_image(image_t *image);
-void armaccel_image(image_t *image);
-bool armaccel_matches(const uint8_t *data, unsigned offset, unsigned size);
-unsigned armaccel_size(void);
+// Loads once at startup. Returns NULL on success or a message for the user.
+const char *load_image(image_t *image);
+
+// Deletes the ARMFW AppVar from RAM or the archive.
+void delete_firmware(void);
 
 #endif

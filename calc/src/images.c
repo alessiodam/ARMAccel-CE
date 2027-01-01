@@ -1,95 +1,56 @@
 #include "images.h"
-#include "../../fw/build/firmware.h"
 #include "disk.h"
+#include <appinst.h>
+#include <armaccel_proto.h>
+#include <stdlib.h>
 #include <string.h>
-#include <tice.h>
+#include <ti/vars.h>
 
-#define ARCHIVE_START ((const uint8_t *)0x0C0000)
-#define ARCHIVE_END ((const uint8_t *)0x400000)
-#define UF2_MAGIC_START 0x0A324655
-#define UF2_MAGIC_SECOND 0x9E5D5157
-#define RECORD_HEADER 32u
-#define RECORD (RECORD_HEADER + BLOCK)
-#define FEWEST_BLOCKS 256
-#define RAM_PAGE 0x2000
-
-static const uint8_t *python_records;
-static uint16_t python_blocks;
+#define HEADER 12
+#define TRAILER 8
 
 static uint32_t le32(const uint8_t *at)
 {
   uint32_t value;
-
   memcpy(&value, at, sizeof value);
   return value;
 }
 
-static bool valid_record(const uint8_t *at, uint16_t number, uint16_t count)
+static uint32_t checksum(const uint8_t *data, unsigned size)
 {
-  return le32(at) == UF2_MAGIC_START && le32(at + 4) == UF2_MAGIC_SECOND && !le32(at + 8) &&
-         le32(at + 12) == APP_START + (uint32_t)number * BLOCK && le32(at + 16) == BLOCK && le32(at + 20) == number &&
-         le32(at + 24) == count;
-}
-
-static uint16_t count_records(const uint8_t *at)
-{
-  uint32_t count;
-
-  if ((size_t)(ARCHIVE_END - at) < RECORD) return 0;
-  count = le32(at + 24);
-  if (count < FEWEST_BLOCKS || count > (APP_END - APP_START) / BLOCK ||
-      (size_t)(ARCHIVE_END - at) < (size_t)count * RECORD)
-    return 0;
-  for (uint16_t i = 0; i < count; i++)
-    if (!valid_record(at + (size_t)i * RECORD, i, count)) return 0;
-  return count;
-}
-
-static bool starts_like_firmware(const uint8_t *code)
-{
-  uint32_t stack = le32(code), reset = le32(code + 4);
-
-  return stack >> 16 == RAM_PAGE && reset > APP_START && reset < APP_END;
-}
-
-static bool find_python(void)
-{
-  for (const uint8_t *at = ARCHIVE_START; !python_records && (at = memchr(at, 'U', ARCHIVE_END - at)); at++) {
-    uint16_t count = count_records(at);
-
-    if (!count || !starts_like_firmware(at + RECORD_HEADER)) continue;
-    python_records = at;
-    python_blocks = count;
+  // CRC-32, four bits per lookup to keep the table small.
+  static const uint32_t table[] = {0x00000000ul, 0x1db71064ul, 0x3b6e20c8ul, 0x26d930acul, 0x76dc4190ul, 0x6b6b51f4ul,
+                                   0x4db26158ul, 0x5005713cul, 0xedb88320ul, 0xf00f9344ul, 0xd6d6a3e8ul, 0xcb61b38cul,
+                                   0x9b64c2b0ul, 0x86d3d2d4ul, 0xa00ae278ul, 0xbdbdf21cul};
+  uint32_t crc = 0xfffffffful;
+  while (size--) {
+    crc ^= *data++;
+    crc = table[crc & 15] ^ (crc >> 4);
+    crc = table[crc & 15] ^ (crc >> 4);
   }
-  return python_records;
+  return ~crc;
 }
 
-static const uint8_t *python_block(uint16_t number, unsigned *size)
+const char *load_image(image_t *image)
 {
-  *size = BLOCK;
-  return python_records + (size_t)number * RECORD + RECORD_HEADER;
+  const var_t *file = os_GetAppVarData("ARMFW", NULL);
+  if (!file) return "ARMFW missing";
+  if (file->size <= HEADER || memcmp(file->data, "AFW1", 4)) return "Invalid ARMFW";
+  uint32_t size = le32(file->data + 4);
+  if (size < BLOCK || size > APP_END - APP_START) return "Invalid firmware size";
+
+  // The program never creates or resizes OS variables while this buffer is live.
+  void *buffer = malloc(size);
+  if (!buffer && os_MemChk(&buffer) < size) return "Free more RAM for ARMFW";
+  const uint8_t *code = buffer;
+  if (appinst_unpack(file->data + HEADER, file->size - HEADER, buffer, size) != size ||
+      checksum(code, size) != le32(file->data + 8))
+    return "Damaged ARMFW";
+  uint32_t stack = le32(code), reset = le32(code + 4);
+  const uint8_t *trailer = code + size - TRAILER;
+  if (stack < 0x20000000ul || stack > 0x20008000ul || (stack & 3) || !(reset & 1) || reset <= APP_START ||
+      reset >= APP_START + size || memcmp(trailer, "ARMF", 4) || trailer[4] != ARMACCEL_VERSION)
+    return "Incompatible ARMFW";
+  *image = (image_t){code, size, trailer + 5};
+  return NULL;
 }
-
-static const uint8_t *armaccel_block(uint16_t number, unsigned *size)
-{
-  unsigned left = sizeof firmware - number * BLOCK;
-
-  *size = left < BLOCK ? left : BLOCK;
-  return firmware + number * BLOCK;
-}
-
-bool python_image(image_t *image)
-{
-  if (!find_python()) return false;
-  *image = (image_t){python_block, python_blocks};
-  return true;
-}
-
-void armaccel_image(image_t *image)
-{ *image = (image_t){armaccel_block, (sizeof firmware + BLOCK - 1) / BLOCK}; }
-
-bool armaccel_matches(const uint8_t *data, unsigned offset, unsigned size)
-{ return !memcmp(firmware + offset, data, size); }
-
-unsigned armaccel_size(void)
-{ return sizeof firmware; }

@@ -11,6 +11,9 @@ void job_run_queued(void);
 
 void job_read_result(uint8_t *to, unsigned length);
 void jobs_forget(void);
+void pool_borrow(void);
+bool pool_lost(void);
+unsigned pool_size(void);
 uint32_t job_cycles(void);
 
 bool crypto_load(unsigned offset, const uint8_t *from, unsigned length);

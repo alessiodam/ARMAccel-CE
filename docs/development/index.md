@@ -4,9 +4,9 @@
 | --- | --- |
 | `fw` | Firmware. `fw/src` is the system, `fw/crypto` the crypto |
 | `lib` | `ARMACCEL`, the library that programs use |
-| `calc` | The app that installs, checks and restores |
+| `calc` | Standalone program for chip information and firmware updates |
 | `kernel` | Build rules for kernels |
-| `kernels` | Kernels of the app and the tests |
+| `kernels` | Kernels used for firmware verification and tests |
 | `example` | `kernel`, `crypto` and `all` |
 | `benchmark` | `ARMCRYPT`: the crypto of lwIP-CE on both processors |
 | `test` | The tests below |
@@ -18,6 +18,14 @@ make -C test/firmware
 ```
 
 This runs the compiled crypto in QEMU, and compares it with Python's `cryptography` and `hashlib`. It also checks how much stack each function uses. It needs `qemu-system-arm`.
+
+## On the calculator
+
+Run `make -C test/device` after building the firmware and installing the library in the toolchain. This runs the QEMU suite and packs its requests and checked responses into `test/device/bin/ARMCHECK.8xp`. The inputs include generated test keys. Never use them outside the tests.
+
+Send that program to a calculator with the matching firmware and library. Run `ARMCHECK` and wait for the recovery prompt. The program checks the version, transfers, all 25 crypto functions, single-use results, streaming hashes, HMAC, AES-GCM, the 16 KB kernel memory, a kernel against its eZ80 implementation, borrowed memory, whether a kernel can see crypto data, and three ADC channels. The ADC tests check for a response within range, not calibration.
+
+Press **Enter** to deliberately fault the coprocessor and check that communication recovers, or **Clear** to skip it. The summary opens at the first failure. Use the up and down arrows to review results and **Clear** to exit. The tests use RAM and do not write firmware.
 
 ## Whole calculator
 
@@ -32,9 +40,13 @@ This runs the compiled crypto in QEMU, and compares it with Python's `cryptograp
 
 | Program | Checks |
 | --- | --- |
+| `test/emulator/manager.py` | Installs, updates and checks version handling, missing files and damaged firmware |
+| `test/emulator/check.py` | Runs `ARMCHECK` with the crash test. Needs `tools/release/build.sh` first, for the CE libraries |
 | `test/both` | A program and lwIP-CE use the chip at the same time |
 | `test/solo` | lwIP-CE uses the chip by itself |
 | `test/bench` | Small jobs on both processors, with the time to send them |
+
+After building the firmware and calculator program, run `python3 test/emulator/manager.py` from the repository root. It uses disposable chip images and checks the emulated flash after each run.
 
 ## These pages
 

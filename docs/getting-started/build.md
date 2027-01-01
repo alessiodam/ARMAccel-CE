@@ -4,7 +4,7 @@
 
 - The [CE C toolchain](https://ce-programming.github.io/toolchain/) 15, with `ce-libify`
 - `arm-none-eabi-gcc`
-- For the app, `example/all` and the benchmark: CEUI and CE_app_tools, in folders next to ARMAccel
+- Python 3 and [CE_app_tools](https://github.com/alessiodam/CE_app_tools) for its bounded ZX7 decoder. The examples in `example/all` and the benchmark use CEUI. Put CE_app_tools and CEUI next to ARMAccel.
 
 ## Get the code
 
@@ -31,5 +31,11 @@ make -C benchmark
 | Output | From |
 | --- | --- |
 | `lib/bin/ARMACCEL.8xv` | The library |
-| `calc/bin/ARMACCEL.8xp`, `calc/bin/ARMACC0.8xv` | The app |
+| `calc/bin/ARMACCEL.8xp`, `calc/bin/ARMFW.8xv` | Standalone program and compressed firmware |
 | `example/*/bin/*.8xp`, `benchmark/bin/ARMCRYPT.8xp` | The programs |
+
+## Release ZIPs
+
+Run `tools/release/build.sh dist/release` in a Git checkout. The script uses curl to fetch the CE libraries and their license, checks their SHA-256 digests and caches them under `.cache/release`. It builds the install and developer ZIPs alongside the individual files. GitHub releases publish both ZIPs with checksums.
+
+Set the firmware release in `VERSION` before building. Use three decimal components from 0 to 255. Reserve 0.0.0 for unversioned firmware. Change the protocol number only when the wire format becomes incompatible.

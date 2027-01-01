@@ -31,7 +31,7 @@ static void put_be(uint8_t *at, uint32_t value)
 
 static bool run(state_t *state, uint8_t mode, const uint8_t counter[BLOCK], const void *in, void *out, size_t size)
 {
-  static const uint8_t zeros[LONGEST_KEY];
+  const uint8_t zeros[LONGEST_KEY] = {0};
   const armaccel_gcm_t *gcm = state->gcm;
   const uint8_t header[4] = {mode, (uint8_t)gcm->key_size};
   const armaccel_input_t inputs[] = {{header, sizeof header},
@@ -71,7 +71,7 @@ static bool authenticate(state_t *state, const uint8_t *data, size_t size)
 
 static bool start(state_t *state, const armaccel_gcm_t *gcm)
 {
-  static const uint8_t zeros[BLOCK];
+  const uint8_t zeros[BLOCK] = {0};
 
   if (gcm->key_size > LONGEST_KEY) return false;
   memset(state, 0, sizeof *state);

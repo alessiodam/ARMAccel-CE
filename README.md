@@ -13,16 +13,20 @@ Runs crypto and your own code on the ARM chip inside the TI-84 Plus CE Python: a
 Averages are geometric means of 38 tests. [All results](docs/crypto/benchmark.md)
 
 > [!CAUTION]
-> **This can brick the Python coprocessor.** Installing and restoring rewrite the chip's firmware. If that goes wrong,
+> **This can brick the Python coprocessor.** Installation rewrites the chip's firmware. If that goes wrong,
 > the chip may be damaged for good, and Python may never work again on that calculator. There are safety checks and
 > ways to recover, but no guarantee. Use it at your own risk.
 
-Python does not work while ARMAccel is installed. When opening the Python app, it will reinstall the stock firmware on its own.
+Download the **install ZIP** from the [latest release](https://github.com/alessiodam/ARMAccel-CE/releases/latest)
+and run the `ARMACCEL` program to check the chip and install or update its firmware.
+The **developer ZIP** also includes headers, the link library, examples and project source.
+
+TI's Python app is optional. Opening it reinstalls TI's firmware and replaces ARMAccel.
 
 ## Status
 | What | Tested |
 | --- | --- |
-| Installing, restoring Python, all crypto, kernels, sensors and crash recovery | On a real calculator with OS 5.8.3.0048 |
+| Firmware manager, version checks, all crypto, kernels, borrowed memory, sensors and crash recovery | On a real calculator with OS 5.8.3.0048 |
 | Other OS versions | Not |
 
 ## Documentation

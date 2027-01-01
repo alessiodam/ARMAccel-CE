@@ -1,59 +1,54 @@
 #include "chip.h"
-#include "images.h"
-#include <armaccel.h>
 #include <string.h>
+#include <sys/timers.h>
 
 #define INQUIRY_SIZE 36
 #define VENDOR_AT 8
 #define VENDOR_SIZE 8
 #define PRODUCT_AT 16
-#define PRODUCT_SIZE 16
-#define CYCLES_AT 4
-#define CYCLES_PER_US 48
 #define IDENTIFY_TRIES 3
 
-static uint8_t reply[INQUIRY_SIZE];
-
-chip_state_t chip_identify(void)
+static chip_state_t identify(chip_info_t *info)
 {
-  for (uint8_t tries = 0; tries < IDENTIFY_TRIES; tries++)
-    if (armaccel_op(ARMACCEL_OP_INQUIRY, true, reply, INQUIRY_SIZE))
-      return memcmp(reply + VENDOR_AT, ARMACCEL_VENDOR, VENDOR_SIZE) ? CHIP_PYTHON : CHIP_ARMACCEL;
-  return CHIP_SILENT;
-}
-
-chip_state_t chip_open(void)
-{
-  uint8_t mode;
-
-  if (!armaccel_supported()) return CHIP_UNSUPPORTED;
-  mode = armaccel_open_any();
-  if (!mode) return CHIP_SILENT;
-  if (mode == ARMACCEL_SYNC_BOOT) return CHIP_BOOTLOADER;
-  return chip_identify() == CHIP_ARMACCEL ? CHIP_ARMACCEL : CHIP_PYTHON;
-}
-
-void chip_describe(chip_state_t state, chip_info_t *info)
-{
-  image_t image;
-  uint8_t details[ARMACCEL_INFO_SIZE];
-
-  memset(info, 0, sizeof *info);
-  info->state = state;
-  info->python_app = python_image(&image);
-  if (state < CHIP_BOOTLOADER) return;
-  if (armaccel_op(ARMACCEL_OP_INQUIRY, true, reply, INQUIRY_SIZE)) memcpy(info->name, reply + PRODUCT_AT, PRODUCT_SIZE);
-  if (state == CHIP_ARMACCEL && armaccel_op(ARMACCEL_OP_INFO, true, details, sizeof details)) {
-    info->version = details[0];
-    info->boot_lock = details[2];
+  uint8_t reply[INQUIRY_SIZE];
+  for (uint8_t tries = 0; tries < IDENTIFY_TRIES; tries++) {
+    if (!armaccel_op(ARMACCEL_OP_INQUIRY, true, reply, sizeof reply)) continue;
+    memcpy(info->name, reply + PRODUCT_AT, sizeof info->name - 1);
+    if (memcmp(reply + VENDOR_AT, ARMACCEL_VENDOR, VENDOR_SIZE)) return CHIP_OTHER;
+    if (!armaccel_op(ARMACCEL_OP_INFO, true, reply, ARMACCEL_INFO_SIZE + ARMACCEL_RELEASE_SIZE)) continue;
+    info->protocol = reply[0];
+    info->boot_lock = reply[2];
+    memcpy(info->version, reply + ARMACCEL_INFO_SIZE, sizeof info->version);
+    return CHIP_ARMACCEL;
   }
+  return CHIP_UNKNOWN;
 }
 
-uint32_t chip_job_us(void)
+void chip_inspect(chip_info_t *info)
 {
-  uint8_t details[ARMACCEL_INFO_SIZE];
-  uint32_t cycles = 0;
+  memset(info, 0, sizeof *info);
+  if (!armaccel_supported()) {
+    info->state = CHIP_UNSUPPORTED;
+    return;
+  }
+  uint8_t mode = armaccel_open_any();
+  // A watchdog reset can leave the chip in its bootloader for one start.
+  if (mode == ARMACCEL_SYNC_BOOT) {
+    armaccel_close();
+    delay(500);
+    mode = armaccel_open_any();
+  }
+  if (!mode) {
+    info->state = CHIP_SILENT;
+    return;
+  }
+  info->state = mode == ARMACCEL_SYNC_BOOT ? CHIP_BOOTLOADER : identify(info);
+  armaccel_close();
+}
 
-  if (armaccel_op(ARMACCEL_OP_INFO, true, details, sizeof details)) memcpy(&cycles, details + CYCLES_AT, sizeof cycles);
-  return cycles / CYCLES_PER_US;
+bool chip_running(const uint8_t *version)
+{
+  chip_info_t info = {0};
+  return identify(&info) == CHIP_ARMACCEL && info.protocol == ARMACCEL_VERSION &&
+         !memcmp(info.version, version, sizeof info.version);
 }

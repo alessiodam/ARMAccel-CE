@@ -108,7 +108,7 @@ const char *armaccel_strerror(uint8_t result)
   case ARMACCEL_OK: return "Accelerator ready";
   case ARMACCEL_NO_COPROCESSOR: return "No accelerator available";
   case ARMACCEL_UNKNOWN_OS: return "OS version not supported";
-  case ARMACCEL_NO_FIRMWARE: return "Install it in ARMAccel app";
+  case ARMACCEL_NO_FIRMWARE: return "Run ARMACCEL to install";
   default: return "Coprocessor not answering";
   }
 }

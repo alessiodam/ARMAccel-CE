@@ -1,0 +1,13 @@
+ARMAccel developer kit
+
+Follow INSTALL.txt to set up the calculator. The three example programs
+are in examples/. Their source is in source/example/.
+
+Copy the contents of CEdev/ into the root of your CE C toolchain. This
+installs the two headers in include/ and ARMACCEL.lib in lib/libload/.
+Include <armaccel.h> in your C program.
+
+The project source, kernel build rules, tests and documentation are in
+source/. Start with source/docs/getting-started/build.md for external
+build dependencies. The raw firmware binary is for development. Use the
+ARMFW AppVar and the calculator program for installation.

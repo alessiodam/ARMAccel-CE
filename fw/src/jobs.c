@@ -24,6 +24,8 @@ static struct {
   crypto_output_t output;
 } secret;
 static unsigned uploaded;
+static bool crypto_dirty; // the crypto area may hold inputs, working memory or results
+static enum { NOT_BORROWED, BORROWED, LOST } borrowed;
 static uint32_t cycles;
 static volatile uint32_t cycle_wraps;
 
@@ -86,11 +88,24 @@ static void crypto_forget(void)
   wipe((uint8_t *)ARMACCEL_CRYPTO_AREA, (uint8_t *)ARMACCEL_CRYPTO_AREA + ARMACCEL_CRYPTO_AREA_SIZE);
   memset(&secret, 0, sizeof secret);
   uploaded = 0;
+  crypto_dirty = false;
 }
+
+void pool_borrow(void)
+{
+  crypto_forget();
+  borrowed = BORROWED;
+}
+
+bool pool_lost(void)
+{ return borrowed == LOST; }
+
+unsigned pool_size(void)
+{ return borrowed == BORROWED ? ARMACCEL_POOL_BORROWED_SIZE : ARMACCEL_POOL_SIZE; }
 
 void job_queue_kernel(unsigned entry, unsigned argument, uint8_t tag)
 {
-  crypto_forget();
+  if (crypto_dirty) crypto_forget();
   memset(result, 0, sizeof result);
   result[1] = tag;
   queued.entry = entry;
@@ -137,8 +152,12 @@ void job_read_result(uint8_t *to, unsigned length)
 
 bool crypto_load(unsigned offset, const uint8_t *from, unsigned length)
 {
-  if (!offset) crypto_forget();
+  if (!offset) {
+    if (borrowed == BORROWED) borrowed = LOST;
+    crypto_forget();
+  }
   if (offset != uploaded || offset + length > ARMACCEL_CRYPTO_AREA_SIZE) return false;
+  crypto_dirty = true;
   memcpy((uint8_t *)ARMACCEL_CRYPTO_AREA + offset, from, length);
   uploaded += length;
   return true;
@@ -168,5 +187,6 @@ void jobs_forget(void)
   crypto_forget();
   wipe((uint8_t *)ARMACCEL_POOL, (uint8_t *)ARMACCEL_POOL + ARMACCEL_POOL_SIZE);
   memset(result, 0, sizeof result);
+  borrowed = NOT_BORROWED;
   crypto_reclaim_pool();
 }

@@ -39,6 +39,10 @@ Everything is in `armaccel.h`. Programs link the `ARMACCEL` library, which has t
 | `armaccel_run(entry, argument)` | Starts the code at `entry`, with a pointer to `argument`. Both are offsets |
 | `armaccel_run_wait(&value)` | Waits for at most 20 seconds. `value` may be `NULL` |
 | `armaccel_run_result(&value)` | Status, or 0 while it runs |
+| `armaccel_borrow()` | Adds the 8 KB of the crypto until the next crypto job. Needs firmware 0.2.0 |
+
+Offsets run from `0x0000` to `0x3FFF` (`ARMACCEL_POOL_SIZE` is `0x4000`). Offset 0 is coprocessor address `0x20001000`
+(`ARMACCEL_POOL`). After `armaccel_borrow()` they run to `0x5FFF` (`ARMACCEL_POOL_BORROWED_SIZE` is `0x6000`). See [Memory and offsets](../kernels/index.md#memory-and-offsets).
 
 ## Sensors
 
@@ -55,4 +59,4 @@ Everything is in `armaccel.h`. Programs link the `ARMACCEL` library, which has t
 
 `example/all/src/chip_demo.c` turns the samples into millivolts.
 
-The functions after those in `armaccel.h`, from `armaccel_supported` on, are for the ARMAccel app. Programs do not need them.
+The functions after those in `armaccel.h`, from `armaccel_supported` on, are for the firmware manager. Most programs do not need them.

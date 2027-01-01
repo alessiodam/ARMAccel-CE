@@ -1,58 +1,54 @@
 # Install
 
 !!! danger "This can brick the Python chip"
-    Read the warnings in the app. Do not do this on a calculator that you need for an exam.
+    Writing firmware can permanently damage the coprocessor. Read both warnings. Do not do this on a calculator you need for an exam.
 
 ## You need
 
-- A TI-84 Plus CE Python, or another CE with the Python chip. ARMAccel was written for OS 5.8.3.0048, and also recognizes OS 5.4.0.0034. It refuses an OS that it does not know.
-- A way to run C programs on that OS, and the [CE C libraries](https://github.com/CE-Programming/libraries/releases/latest).
-- TI's Python app on the calculator. There is no other copy of TI's firmware, so ARMAccel writes nothing without it.
+- A TI-84 Plus CE Python or another CE with the Python chip. ARMAccel recognizes OS 5.8.3.0048 and 5.4.0.0034.
+- A way to run C programs on that OS.
 - A charged battery.
+
+TI's Python app is optional. Opening it reinstalls TI's firmware and replaces ARMAccel.
 
 ## Send the files
 
-| File | What it is |
+Download the **install ZIP** from the [latest release](https://github.com/alessiodam/ARMAccel-CE/releases/latest). Extract it and send the files from the `calculator` folder.
+
+| File | Purpose |
 | --- | --- |
-| `ARMACCEL.8xv` | The library. Programs need it |
-| `ARMACCEL.8xp`, `ARMACC0.8xv` | The app and its installer |
+| `ARMACCEL.8xp` | Standalone program that shows chip information and installs updates |
+| `ARMFW.8xv` | Compressed firmware for installation or updates |
+| `ARMACCEL.8xv` | Runtime library for programs that use ARMAccel |
+| `clibs.8xg` | CE libraries for those programs. Skip if already installed |
 
-Run `ARMACCEL`. It puts the app in the apps menu, and replaces an older version.
+The firmware manager itself needs only the first two files. You can run it without `ARMFW` to see chip information.
 
-## Install the firmware
+## Install or update
 
-1. Unplug the USB cable.
-2. Open **ARMAccel** in the apps menu, and choose **Install ARMAccel**.
-3. Read both warnings. Each one is locked for 3 seconds.
-4. Wait. Do not press reset, do not turn the calculator off, and do not touch the battery.
+1. Unplug USB and run the **ARMACCEL** program from the program menu.
+2. Compare the installed and available versions. Press **1** when offered to install or update. Older builds without a release number appear as **unversioned**. If the chip already runs this version or a newer one, press **Clear** to exit.
+3. Read both warnings. Each is locked for 3 seconds. Press **2nd** to continue, then **Enter** to write. **Clear** cancels either warning.
+4. Wait for the program to write the firmware and verify it by reading it back. Do not press reset, turn the calculator off or touch the battery.
 
 <div class="screens" markdown>
-![Start screen of the app](../assets/screens/app.png)
+![Update available](../assets/screens/manager.png)
 ![First warning](../assets/screens/warning.png)
-![Installation finished](../assets/screens/installed.png)
+![Completed installation and read-back](../assets/screens/installed.png)
 </div>
 
-The first time, the app writes TI's own firmware as a rehearsal. ARMAccel follows only when the chip comes back from that. Afterwards it reads the firmware back and compares it.
-
-## Check it
-
-Choose **Check chip**. Every line has to say OK.
-
-![Check chip with every line OK](../assets/screens/check.png){ .screen }
-
-## Go back to Python
-
-Choose **Restore Python**. It writes the firmware from TI's Python app. Python works again after that.
+When you see **ARMAccel is running**, the program asks whether to delete the `ARMFW` AppVar. Press **1** to delete it and free 42 KB, or **Clear** to keep it and exit. You can also delete the `ARMACCEL` program yourself. Keep the `ARMACCEL` library AppVar. Send the program and firmware again to update.
 
 ## When something goes wrong
 
-| The app says | What to do |
+| Message | What to do |
 | --- | --- |
-| No supported chip or OS found | This calculator has no Python chip, or an OS that ARMAccel does not know |
-| The chip does not answer | Close the app, press reset on the back, and try again |
-| Install TI's Python app first | Send the Python app from TI's OS bundle |
-| Charge the battery first | Charge it. Nothing was written |
-| Unknown bootloader. Nothing changed | This chip is different from the ones ARMAccel knows. Do not try to force it |
-| Writing stopped. Run it again | The chip waits in its bootloader. Run the same choice again |
-| The chip did not start. Run it again | Run it again. If it stays like this, choose Restore Python |
-| Not the same. Run Restore Python | The chip holds something else than what was sent. Restore, then install again |
+| Unsupported chip or OS | Check the calculator model and OS version |
+| Cannot identify chip | Exit the program and try again |
+| ARMFW missing | Send `ARMFW.8xv` to install or update |
+| Invalid, damaged or incompatible firmware | Send the program and firmware from the same trusted release |
+| Free more RAM for ARMFW | Archive large variables and try again |
+| Charge the battery first | Charge the calculator before trying again |
+| Unknown bootloader | The program refused to write. Do not try to force it |
+| Write failed or chip did not restart | Run the program again. A chip left in its bootloader can accept another installation |
+| Verification failed | Do not rely on the firmware. Check the release files and report the failure |

@@ -3,11 +3,8 @@
 
 #include <stdbool.h>
 
-#define REPORT_LINE 48
-
-void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void say(const char *text);
 void report_progress(unsigned done, unsigned total);
 void report_writing(bool writing);
-void report_started(void);
 
 #endif

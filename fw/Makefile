@@ -17,9 +17,12 @@ OURS := $(wildcard src/*.c crypto/*.c)
 LIBRARIES := $(BEARSSL_SOURCES:%=vendor/bearssl/src/%.c) $(wildcard crypto/x25519/*.c)
 ASSEMBLY := $(wildcard crypto/x25519/*.s)
 OBJS := $(OURS:%.c=$B/%.o) $(LIBRARIES:%.c=$B/%.o) $(ASSEMBLY:%.s=$B/%.o)
-KERNELS := mandelbrot peek bench
+KERNELS := mandelbrot peek bench scan
 
-all: $B/firmware.h $(KERNELS:%=$B/%.h)
+all: $B/firmware.bin $(KERNELS:%=$B/%.h)
+
+$B/src/commands.o: ../VERSION
+$B/src/commands.o: CFLAGS += -DFW_RELEASE=$(shell tr . , < ../VERSION)
 
 $(OURS:%.c=$B/%.o): CFLAGS += -Wall -Wextra $(CHIP_HEADERS) $(BEARSSL)
 $(LIBRARIES:%.c=$B/%.o): CFLAGS += -w $(BEARSSL)
@@ -40,8 +43,6 @@ $B/firmware.elf: $(OBJS) app.ld
 	$(CROSS)size $@
 $B/firmware.bin: $B/firmware.elf
 	$(CROSS)objcopy -O binary $< $@
-$B/firmware.h: $B/firmware.bin
-	../kernel/embed.sh firmware $< > $@
 
 include ../kernel/kernel.mk
 
