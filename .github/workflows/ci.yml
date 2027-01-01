@@ -43,6 +43,10 @@ jobs:
           persist-credentials: false
       - name: Install the Arm compiler and QEMU
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi qemu-system-arm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.x
+      - run: pip install cryptography==51.0.1
       - run: make -C test/firmware
 
   build:
