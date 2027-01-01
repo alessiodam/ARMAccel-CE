@@ -1,0 +1,19 @@
+project = "armaccel"
+files   = [
+  "dist/release/ARMACCEL.8xp",
+  "dist/release/ARMFW.8xv",
+  "dist/release/ARMACCEL.8xv",
+  "dist/release/armaccel.h",
+  "dist/release/armaccel_proto.h",
+  "dist/release/ARMACCEL.lib",
+]
+
+[file."dist/release/ARMACCEL.8xp"]
+role = "main"
+description = "Shows the chip, and installs or updates the firmware"
+
+[file."dist/release/ARMFW.8xv"]
+description = "Firmware for the coprocessor. Can be deleted after installation"
+
+[file."dist/release/ARMACCEL.8xv"]
+description = "Library for programs that use ARMAccel"
