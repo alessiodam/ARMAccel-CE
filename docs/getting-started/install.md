@@ -13,14 +13,17 @@ TI's Python app is optional. Opening it reinstalls TI's firmware and replaces AR
 
 ## Send the files
 
-Download the **install ZIP** from the [latest release](https://github.com/alessiodam/ARMAccel-CE/releases/latest). Extract it and send the files from the `calculator` folder.
+Get ARMAccel from one of these:
+
+- **[CEagle](https://ceagle.cc/p/armaccel)**: download the files and send them to the calculator. The [CE libraries](https://github.com/CE-Programming/libraries/releases/latest) are separate.
+- **[GitHub](https://github.com/alessiodam/ARMAccel-CE/releases/latest)**: download the **install ZIP**, extract it and send the files from the `calculator` folder.
 
 | File | Purpose |
 | --- | --- |
 | `ARMACCEL.8xp` | Standalone program that shows chip information and installs updates |
 | `ARMFW.8xv` | Compressed firmware for installation or updates |
 | `ARMACCEL.8xv` | Runtime library for programs that use ARMAccel |
-| `clibs.8xg` | CE libraries for those programs. Skip if already installed |
+| `clibs.8xg` | CE libraries for those programs, only in the install ZIP. Skip if already installed |
 
 The firmware manager itself needs only the first two files. You can run it without `ARMFW` to see chip information.
 

@@ -17,9 +17,10 @@ Averages are geometric means of 38 tests. [All results](docs/crypto/benchmark.md
 > the chip may be damaged for good, and Python may never work again on that calculator. There are safety checks and
 > ways to recover, but no guarantee. Use it at your own risk.
 
-Download the **install ZIP** from the [latest release](https://github.com/alessiodam/ARMAccel-CE/releases/latest)
+Get it from [CEagle](https://ceagle.cc/p/armaccel), or download the **install ZIP** from the
+[latest release](https://github.com/alessiodam/ARMAccel-CE/releases/latest). Send the files to the calculator
 and run the `ARMACCEL` program to check the chip and install or update its firmware.
-The **developer ZIP** also includes headers, the link library, examples and project source.
+The **developer ZIP** on GitHub also includes headers, the link library, examples and project source.
 
 TI's Python app is optional. Opening it reinstalls TI's firmware and replaces ARMAccel.
 
