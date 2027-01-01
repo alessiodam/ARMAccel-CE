@@ -4,6 +4,14 @@
 
 That calculator has a second processor, a 48 MHz Cortex-M0+ that TI only uses for Python. ARMAccel replaces its firmware, so that every program can use it. An X25519 key exchange takes about 0.1 seconds there and 2 seconds on the eZ80.
 
+<div class="ceagle">
+  <div>
+    <span class="ceagle-logo"><svg viewBox="5 5 18 16" width="27" height="24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 21V13.5C5 8.6 8.4 5 13 5H18C21 5 23 7.3 23 10.5V12C23 14 22 15.4 20.4 16V13.6C20.4 13 20 12.6 19.4 12.6H15.6C14.4 15.2 14.3 18 15.2 21Z M14 7.5 18.1 8.5 17.3 10.1 14.7 9.8Z"/></svg>CEagle</span>
+    <span class="ceagle-text">Get ARMAccel on CEagle, the program registry for the TI-84 Plus CE.</span>
+  </div>
+  <a class="ceagle-button" href="https://ceagle.cc/p/armaccel">Download</a>
+</div>
+
 !!! danger "This can brick the Python chip"
     Installation rewrites the chip's firmware. If that goes wrong, Python may never work again on that calculator. There are [safety checks](reference/protocol.md#what-keeps-the-chip-safe), but no guarantee. You do it at your own risk.
 
