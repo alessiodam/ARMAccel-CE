@@ -22,6 +22,7 @@
 #define INTERRUPTS_ENABLED 4
 #define TURNAROUND_SPINS "40"
 #define BOOTLOADER_SPINS 2
+#define BOOTLOADER_TURNAROUND_SPINS 20
 
 bool spi_for_bootloader;
 
@@ -107,6 +108,8 @@ static inline void frame_end(uint8_t enabled)
   reset_queues();
   if (enabled & INTERRUPTS_ENABLED) asm volatile("ei");
   asm volatile("ld b, " TURNAROUND_SPINS "\n\tdjnz $" : : : "bc", "cc");
+  if (spi_for_bootloader)
+    for (volatile uint8_t i = 0; i < BOOTLOADER_TURNAROUND_SPINS; i++) {}
 }
 
 void spi_frame(const uint8_t *tx, uint8_t *rx, size_t size)

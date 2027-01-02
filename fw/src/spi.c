@@ -71,7 +71,6 @@ unsigned spi_recv(uint8_t *to, unsigned size)
 bool spi_send(const uint8_t *from, unsigned size)
 {
   unsigned n = 1, clocked = 0;
-  bool early = !(SPI->INTFLAG.reg & SERCOM_SPI_INTFLAG_SSL);
 
   while (!(SPI->INTFLAG.reg & SERCOM_SPI_INTFLAG_DRE)) {}
   SPI->DATA.reg = from[0];
@@ -85,7 +84,7 @@ bool spi_send(const uint8_t *from, unsigned size)
     } else if (flags & SERCOM_SPI_INTFLAG_TXC) break;
   }
   frame_end();
-  return early && clocked >= size;
+  return clocked >= size;
 }
 
 static void drop_stale_byte(void)
