@@ -25,6 +25,6 @@ bool fast_close(uint8_t op);
 
 bool chip_wait_ready(uint8_t reply);
 void chip_wait_ms(uint16_t ms);
-extern bool chip_powered, chip_idle, chip_fast, spi_for_bootloader;
+extern bool chip_powered, chip_idle, chip_fast, chip_gcm, spi_for_bootloader;
 
 #endif

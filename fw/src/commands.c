@@ -34,7 +34,6 @@ uint8_t reset_cause;
 
 static uint8_t request[REQUEST_SIZE + 1];
 static uint8_t data[ARMACCEL_MAX_DATA] __attribute__((aligned(4)));
-static uint8_t echo[ARMACCEL_MAX_DATA];
 
 static const uint8_t *command(void)
 { return request + REQUEST_COMMAND; }
@@ -59,7 +58,7 @@ static void fill_info(void)
 
   data[0] = ARMACCEL_VERSION;
   data[1] = reset_cause;
-  data[ARMACCEL_INFO_FEATURES] = ARMACCEL_FEATURE_FAST;
+  data[ARMACCEL_INFO_FEATURES] = ARMACCEL_FEATURE_FAST | ARMACCEL_FEATURE_GCM;
   data[2] = *(volatile uint32_t *)NVMCTRL_USER & BOOT_LOCK_MASK;
   memcpy(data + 4, &cycles, sizeof cycles);
   memcpy(data + ARMACCEL_INFO_SIZE, release + 5, ARMACCEL_RELEASE_SIZE);
@@ -67,11 +66,11 @@ static void fill_info(void)
 
 static bool fill_reply(uint8_t op, unsigned length)
 {
-  memset(data, 0, sizeof data);
+  if (op != ARMACCEL_OP_ECHO) memset(data, 0, sizeof data);
   switch (op) {
   case ARMACCEL_OP_INQUIRY: fill_inquiry(); return true;
   case ARMACCEL_OP_INFO: fill_info(); return true;
-  case ARMACCEL_OP_ECHO: memcpy(data, echo, sizeof data); return true;
+  case ARMACCEL_OP_ECHO: return true;
   case ARMACCEL_OP_RESULT: job_read_result(data, length); return true;
   case ARMACCEL_OP_SECRET:
     if (!crypto_is_result(command()[COMMAND_TAG])) return false;
@@ -98,7 +97,7 @@ static bool take_crypto(unsigned length)
 static bool take_data(uint8_t op, unsigned length)
 {
   switch (op) {
-  case ARMACCEL_OP_ECHO: memcpy(echo, data, length); return true;
+  case ARMACCEL_OP_ECHO: return true;
   case ARMACCEL_OP_CRYPTO: return take_crypto(length);
   case ARMACCEL_OP_WRITE:
     if (!in_pool(argument(COMMAND_OFFSET), length)) return false;
@@ -154,7 +153,6 @@ static void forget_session(void)
 {
   jobs_forget();
   wipe(data, data + sizeof data);
-  wipe(echo, echo + sizeof echo);
 }
 
 static void handle_request(unsigned size)

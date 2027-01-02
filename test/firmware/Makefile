@@ -1,6 +1,6 @@
 FW := ../../fw
 B := build
-SOURCES := $(wildcard $(FW)/crypto/*.c $(FW)/crypto/x25519/*.[cs])
+SOURCES := $(wildcard $(FW)/crypto/*.[cs] $(FW)/crypto/x25519/*.[cs])
 OBJS := $(patsubst $(FW)/%,$(FW)/build/%.o,$(basename $(SOURCES))) $B/bearssl.a
 
 test: $B/crypto.elf

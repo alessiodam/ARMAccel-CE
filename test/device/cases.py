@@ -1,6 +1,7 @@
 """Pack the successful host suite's actual inputs and reference responses."""
 import hashlib
 import hmac
+from collections import Counter
 from pathlib import Path
 import struct
 import sys
@@ -13,7 +14,9 @@ responses = (build / "responses.bin").read_bytes()
 blocks = {}
 indices = []
 cases = []
-RANDOM = 26
+counts = Counter()
+AES, RANDOM = 7, 26
+MOST = {AES: 24, 13: 4, 14: 2, 15: 1, 16: 7}
 
 
 def pack(data):
@@ -24,15 +27,16 @@ def pack(data):
 
 while requests:
     function, size = struct.unpack_from("<II", requests)
-    status, length, _ = struct.unpack_from("<III", responses)
-    assert len(requests) >= 8 + size and len(responses) >= 12 + length
-    assert max(size, length) <= 4096
-    if function != RANDOM:
+    status, length, *_ = struct.unpack_from("<IIII", responses)
+    assert len(requests) >= 8 + size and len(responses) >= 16 + length
+    whole_gcm = function == AES and requests[8] in (7, 8)
+    if function != RANDOM and (size <= 420 and requests[9] == 16 if whole_gcm else counts[function] < MOST.get(function, 9)):
+        counts[function] += 1
         cases.append((function, status, size, length))
         pack(requests[8:8 + size])
-        pack(responses[12:12 + length])
+        pack(responses[16:16 + length])
     requests = requests[8 + size:]
-    responses = responses[12 + length:]
+    responses = responses[16 + length:]
 assert not responses and set(c[0] for c in cases) == set(range(1, 26))
 
 message = bytes(i % 256 for i in range(513))

@@ -16,7 +16,9 @@ typedef struct {
   uint8_t size;
 } curve_t;
 
-static const curve_t p256 = {&br_ec_p256_m15, &br_sha256_vtable, BR_EC_secp256r1, 32};
+extern const br_ec_impl p256_curve;
+
+static const curve_t p256 = {&p256_curve, &br_sha256_vtable, BR_EC_secp256r1, 32};
 static const curve_t p384 = {&br_ec_prime_i15, &br_sha384_vtable, BR_EC_secp384r1, 48};
 
 int crypto_scalarmult_curve25519(uint8_t *out, const uint8_t *scalar, const uint8_t *point);

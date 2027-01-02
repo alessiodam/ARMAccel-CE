@@ -25,7 +25,7 @@ typedef struct {
 #define PAGE 7
 #define RESULTS "ARMCHECK"
 #define LINE 48
-#define MOST_TESTS 160
+#define MOST_TESTS 256
 
 static const char *const functions[] = {"",
                                         "X25519",

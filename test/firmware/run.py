@@ -15,24 +15,28 @@ P256_PUBLIC P256_SECRET P256_SIGN P256_VERIFY P384_PUBLIC P384_SECRET P384_SIGN 
 MLKEM512_KEYGEN MLKEM512_ENCAPS MLKEM512_DECAPS MLKEM768_KEYGEN MLKEM768_ENCAPS MLKEM768_DECAPS
 MLDSA44_KEYGEN MLDSA44_SIGN MLDSA44_VERIFY RANDOM""".split()
 OK, REJECTED, TIMEOUT = 1, 2, 3
-CBC_ENCRYPT, CBC_DECRYPT, CTR, GCM_ENCRYPT, GHASH, CCM_ENCRYPT, CCM_VERIFY = range(7)
+CBC_ENCRYPT, CBC_DECRYPT, CTR, GCM_ENCRYPT, GHASH, CCM_ENCRYPT, CCM_VERIFY, GCM_SEAL, GCM_OPEN = range(9)
 STACK_BUDGET = 0xFF8 - 128
+PUBLIC_TICKS = 5
+CONSTANT_TIME = ("X25519", "P256_PUBLIC", "P256_SECRET", "P256_SIGN", "P384_PUBLIC", "P384_SECRET", "P384_SIGN")
 SHA256_START = struct.pack(">8I", 0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19)
 SHA512_START = struct.pack(">8Q", 0x6A09E667F3BCC908, 0xBB67AE8584CAA73B, 0x3C6EF372FE94F82B, 0xA54FF53A5F1D36F1,
                            0x510E527FADE682D1, 0x9B05688C2B3E6C1F, 0x1F83D9ABFB41BD6B, 0x5BE0CD19137E2179)
+ORDERS = {"P256": 2**256 - 2**224 + 2**192 - 0x4319055258E8617B0C46353D039CDAAF,
+          "P384": 2**384 - 0x389CB27E0BC8D220A7E5F24DB74F58851313E695333AD68D}
 
 
 def run(requests):
     with open("requests.bin", "wb") as file:
         for name, data in requests:
             file.write(struct.pack("<II", NAMES.index(name), len(data)) + data)
-    subprocess.run(["qemu-system-arm", "-M", "mps2-an385", "-nographic", "-semihosting", "-kernel", "crypto.elf"],
+    subprocess.run(["qemu-system-arm", "-M", "mps2-an385", "-nographic", "-icount", "shift=6", "-semihosting", "-kernel", "crypto.elf"],
                    check=True, timeout=120, stdin=subprocess.DEVNULL)
     raw, at, responses = open("responses.bin", "rb").read(), 0, []
     while at < len(raw):
-        status, size, stack = struct.unpack_from("<III", raw, at)
-        responses.append((status, raw[at + 12:at + 12 + size], stack))
-        at += 12 + size
+        status, size, stack, ticks = struct.unpack_from("<IIII", raw, at)
+        responses.append((status, raw[at + 16:at + 16 + size], stack, ticks))
+        at += 16 + size
     return responses
 
 
@@ -148,6 +152,20 @@ def aes_tests():
         counter = b"\1" + nonce + b"\0\1"
         expect("AES", aes_request(CCM_ENCRYPT, key, counter, mac=b0, data=data), mac + sealed[:-16], label=f"CCM encrypt {label}")
         expect("AES", aes_request(CCM_VERIFY, key, counter, mac=b0, data=sealed[:-16]), mac, label=f"CCM verify {label}")
+        for size, aad_size in ((0, 0), (1, 0), (16, 16), (0, 20), (333, 21), (2048, 2048), (4096, 0), (0, 4096)):
+            nonce, text, aad = os.urandom(12), os.urandom(size), os.urandom(aad_size)
+            sealed = AESGCM(key).encrypt(nonce, text, aad)
+            sizes = struct.pack("<HH", size, aad_size) + bytes(12)
+            whole = lambda data: data.ljust(-(-len(data) // 16) * 16, b"\0")
+            name = f"{label}, {size} bytes, {aad_size} extra"
+            expect("AES", aes_request(GCM_SEAL, key, nonce + bytes(4), sizes, data=whole(text) + whole(aad)),
+                   sealed[-16:] + whole(sealed[:-16]), label=f"GCM seal {name}")
+            opening = lambda tag: aes_request(GCM_OPEN, key, nonce + bytes(4), sizes, tag, whole(sealed[:-16]) + whole(aad))
+            expect("AES", opening(sealed[-16:]), sealed[-16:] + whole(text), label=f"GCM open {name}")
+            bad = sealed[-16:-1] + bytes([sealed[-1] ^ 1])
+            expect("AES", opening(bad), status=REJECTED, label=f"GCM bad tag {name}")
+    wrong = struct.pack("<HH", 65535, 1) + bytes(12)
+    expect("AES", aes_request(GCM_SEAL, bytes(16), h=wrong, data=bytes(16)), status=REJECTED, label="GCM wrong size")
     expect("AES", aes_request(CTR, bytes(20)), status=REJECTED, label="bad key length")
     expect("AES", aes_request(9, bytes(16)), status=REJECTED, label="bad mode")
 
@@ -180,6 +198,7 @@ def curve_tests(name, curve, digest):
     expect(f"{name}_SECRET", scalar + bytes(off_curve), status=REJECTED, label="point off the curve")
     expect(f"{name}_PUBLIC", bytes(size), status=REJECTED, label="zero scalar")
     expect(f"{name}_PUBLIC", b"\xff" * size, status=REJECTED, label="scalar above the order")
+    expect(f"{name}_PUBLIC", ORDERS[name].to_bytes(size, "big"), status=REJECTED, label="scalar is the order")
     zero, public = bytes(size), point(ours.public_key())
     r, s = utils.decode_dss_signature(ours.sign(zero, ec.ECDSA(utils.Prehashed(digest))))
     expect(f"{name}_VERIFY", r.to_bytes(size) + s.to_bytes(size) + zero + public, label="all-zero digest")
@@ -188,10 +207,25 @@ def curve_tests(name, curve, digest):
     expect(f"{name}_VERIFY", r.to_bytes(size) + zero + zero + public, status=REJECTED, label="s = 0")
 
 
+def scalar_tests(name, curve, digest):
+    size, order = curve.key_size // 8, ORDERS[name]
+    hashed = hashlib.new(digest.name, b"message").digest()
+    for scalar in (1, 2, 15, 16, 2**64, 2**192 + 2**128 + 2**64 + 1, order - 2, order - 1):
+        key, peer = ec.derive_private_key(scalar, curve), ec.generate_private_key(curve)
+        raw, label = scalar.to_bytes(size, "big"), f"scalar {scalar:#x}"
+        signature = key.sign(hashed, ec.ECDSA(utils.Prehashed(digest), deterministic_signing=True))
+        signed = b"".join(value.to_bytes(size, "big") for value in utils.decode_dss_signature(signature))
+        expect(f"{name}_PUBLIC", raw, point(key.public_key()), label=label)
+        expect(f"{name}_SECRET", raw + point(peer.public_key()), key.exchange(ec.ECDH(), peer.public_key()), label=label)
+        if scalar < order // 2:
+            expect(f"{name}_SIGN", hashed + raw, signed, label=label)
+        expect(f"{name}_VERIFY", signed + hashed + point(key.public_key()), label=label)
+
+
 def x25519_tests():
-    ours, peer = x25519.X25519PrivateKey.generate(), x25519.X25519PrivateKey.generate()
-    scalar = ours.private_bytes_raw()
-    expect("X25519", scalar + peer.public_key().public_bytes_raw(), ours.exchange(peer.public_key()))
+    for scalar in (bytes(32), b"\xff" * 32, os.urandom(32), os.urandom(32)):
+        ours, peer = x25519.X25519PrivateKey.from_private_bytes(scalar), x25519.X25519PrivateKey.generate()
+        expect("X25519", scalar + peer.public_key().public_bytes_raw(), ours.exchange(peer.public_key()))
     expect("X25519", scalar + bytes(32), status=REJECTED, label="zero point")
 
 
@@ -274,12 +308,19 @@ def main():
     mldsa_tests()
     mlkem_tests()
     random_tests()
+    scalar_tests("P256", ec.SECP256R1(), hashes.SHA256())
+    scalar_tests("P384", ec.SECP384R1(), hashes.SHA384())
     responses = run([(name, data) for name, data, *_ in tests])
     failed = len(tests) != len(responses)
-    for (name, _, output, status, label), (got_status, got, stack) in zip(tests, responses):
+    for (name, _, output, status, label), (got_status, got, stack, _) in zip(tests, responses):
         ok = got_status == status and stack <= STACK_BUDGET and (output(got) if callable(output) else got == output)
         failed |= not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name} {label} (stack {stack}{', over budget' if stack > STACK_BUDGET else ''})")
+    for name in CONSTANT_TIME:
+        ticks = {t for (n, *_), (status, _, _, t) in zip(tests, responses) if n == name and status == OK}
+        ok = max(ticks) - min(ticks) <= PUBLIC_TICKS
+        failed |= not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name} takes the same time for every key {'' if ok else sorted(ticks)}")
     print("FAILED" if failed else f"all {len(tests)} passed")
     sys.exit(failed)
 

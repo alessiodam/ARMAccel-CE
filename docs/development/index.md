@@ -70,8 +70,9 @@ ARMAccel is licensed under GPL-3.0-only. Programs that link the library have to 
 
 | Code | License |
 | --- | --- |
-| `fw/vendor/bearssl`, downloaded | MIT, Thomas Pornin. Its `ecdsa_i15_bits.c` is not built: `fw/crypto/ecdsa_bits.c` replaces it, which runs in constant time |
+| `fw/vendor/bearssl`, downloaded | MIT, Thomas Pornin. Its `ecdsa_i15_bits.c` is not built: `fw/crypto/ecdsa_bits.c` replaces it, which runs in constant time. Neither are `ec_p256_m15.c` and `i15_modpow.c`: `p256.c` and `inverse.c` replace them. `inverse.c` also builds `i15_moddiv.c` itself, so that the compiler adds no branches on secrets |
 | `fw/crypto/x25519` | CC0, B. Haase, Endress+Hauser |
 | `fw/crypto/mlkem*`, `mldsa*`, `sha3*` | BSD, see `fw/crypto/LICENSE` |
+| `fw/crypto/keccak_permute.s` | CC0, Ronny Van Keer. From the XKCP |
 | `fw/vendor/cmsis`, downloaded | Apache 2.0, Arm |
 | `fw/vendor/atmel`, downloaded | Apache 2.0, Microchip. From Zephyr's `hal_atmel` |

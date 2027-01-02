@@ -80,6 +80,7 @@ static bool is_ours(void)
       !armaccel_op(ARMACCEL_OP_INFO, true, reply, ARMACCEL_INFO_SIZE) || reply[0] != ARMACCEL_VERSION)
     return false;
   chip_fast = reply[ARMACCEL_INFO_FEATURES] & ARMACCEL_FEATURE_FAST;
+  chip_gcm = reply[ARMACCEL_INFO_FEATURES] & ARMACCEL_FEATURE_GCM;
   return true;
 }
 

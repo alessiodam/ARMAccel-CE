@@ -19,7 +19,7 @@
 #define FAST_TRIES 250
 #define FAST_COMMAND_TRIES 2
 
-bool chip_powered, chip_idle, chip_fast;
+bool chip_powered, chip_idle, chip_fast, chip_gcm;
 
 uint8_t armaccel_sync(void)
 {
