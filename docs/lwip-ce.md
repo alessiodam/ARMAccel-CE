@@ -1,6 +1,6 @@
 # lwIP-CE
 
-[lwIP-CE](https://github.com/cagscalclabs/lwip-ce) is the network stack for the CE. With ARMAccel support it runs its crypto on the chip, which makes TLS connections faster. Your program does not change.
+[lwIP-CE](https://github.com/cagscalclabs/lwip-ce) is the network stack for the CE. From [version 4.1.0](https://github.com/cagscalclabs/lwip-ce/releases/tag/v4.1.0), it runs its crypto on the chip, which makes TLS connections faster. Your program does not change.
 
 | Your program | What to do |
 | --- | --- |
@@ -13,6 +13,3 @@ The calculator needs the `ARMACCEL` library and ARMAccel on the chip. Without th
 Random numbers always come from the calculator. AES data below 256 bytes, single hash blocks, P-384 public keys and P-384 signing stay on the eZ80, which is faster there.
 
 Your program and lwIP-CE can use the chip at the same time. Each job has a ticket, so they cannot get each other's results.
-
-!!! note "From version 4.1.0"
-    ARMAccel support comes with lwIP-CE 4.1.0. Until that is released, build it from the `feature/armaccel` branch.
