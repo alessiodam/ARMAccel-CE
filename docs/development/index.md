@@ -45,6 +45,7 @@ Press **Enter** to deliberately fault the coprocessor and check that communicati
 | `test/both` | A program and lwIP-CE use the chip at the same time |
 | `test/solo` | lwIP-CE uses the chip by itself |
 | `test/bench` | Small jobs on both processors, with the time to send them |
+| `test/startup` | `ARMSTART`: how long `armaccel_init()` takes after a reset, cold and warm, and whether the bootloader starts the firmware by itself. Saves the results in the AppVar `ARMTIMES` |
 | `test/noise` | `ARMNOISE`: how much the sensors vary, and how long `armaccel_random()` takes. **2nd** saves 1,000,000 readings and **Alpha** 1,000 readings after each of 1,000 restarts, for the NIST entropy tests. Each needs about 1 MB of archive |
 
 After building the firmware and calculator program, run `python3 test/emulator/manager.py` from the repository root. It uses disposable chip images and checks the emulated flash after each run.
