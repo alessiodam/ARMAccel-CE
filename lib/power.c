@@ -9,6 +9,7 @@
 #define STARTS 2
 #define RESCUE_BOOT_REPLIES 20
 #define START_BOOT_REPLIES 2
+#define FIRST_POLL_MS 10
 #define POLL_MS 100
 #define OFF_MS 500
 #define IDENTIFY_TRIES 5
@@ -32,7 +33,9 @@ bool armaccel_supported(void)
 
 static uint8_t power_up(bool rescue)
 {
-  uint8_t tries = rescue ? RESCUE_TRIES : START_TRIES;
+  // Probe once early on normal startup, in addition to the regular polls.
+  uint8_t delay = rescue ? POLL_MS : FIRST_POLL_MS;
+  uint8_t tries = rescue ? RESCUE_TRIES : START_TRIES + 1;
   // A persistent bootloader response calls for a power cycle. Keep the
   // longer confirmation window for recovery and the full wait for silence.
   const uint8_t boot_replies = rescue ? RESCUE_BOOT_REPLIES : START_BOOT_REPLIES;
@@ -51,7 +54,8 @@ static uint8_t power_up(bool rescue)
   for (uint8_t boot = 0; tries--;) {
     uint8_t mode;
 
-    chip_wait_ms(POLL_MS);
+    chip_wait_ms(delay);
+    delay = POLL_MS;
     mode = armaccel_sync();
     if (mode == ARMACCEL_SYNC_APP) return mode;
     boot = mode ? boot + 1 : 0;
