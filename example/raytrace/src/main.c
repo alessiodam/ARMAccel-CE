@@ -103,14 +103,14 @@ static void show_scores(clock_t arm, const score_t *ez80)
   uint32_t seconds = milliseconds * (PIXELS / 100) / ez80->pixels / 10;
   uint32_t tenths = seconds * 10 / (arm / CLOCKS_PER_SEC);
 
-  sprintf(text, "ARM: all pixels in %lu s", (unsigned long)(arm / CLOCKS_PER_SEC));
+  snprintf(text, sizeof text, "ARM: all pixels in %lu s", (unsigned long)(arm / CLOCKS_PER_SEC));
   show_line(0, text);
-  sprintf(text, "eZ80: %lu of %lu", (unsigned long)ez80->pixels, (unsigned long)PIXELS);
+  snprintf(text, sizeof text, "eZ80: %lu of %lu", (unsigned long)ez80->pixels, (unsigned long)PIXELS);
   show_line(1, text);
-  sprintf(text, "All would take %lu:%02lu", (unsigned long)seconds / 60, (unsigned long)seconds % 60);
+  snprintf(text, sizeof text, "All would take %lu:%02lu", (unsigned long)seconds / 60, (unsigned long)seconds % 60);
   show_line(2, text);
-  sprintf(text, "ARM %lu.%lux, %lu differ", (unsigned long)tenths / 10, (unsigned long)tenths % 10,
-          (unsigned long)ez80->different);
+  snprintf(text, sizeof text, "ARM %lu.%lux, %lu differ", (unsigned long)tenths / 10, (unsigned long)tenths % 10,
+           (unsigned long)ez80->different);
   show_line(3, text);
 }
 
