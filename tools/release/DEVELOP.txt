@@ -1,6 +1,6 @@
 ARMAccel developer kit
 
-Follow INSTALL.txt to set up the calculator. The three example programs
+Follow INSTALL.txt to set up the calculator. The four example programs
 are in examples/. Their source is in source/example/.
 
 Copy the contents of CEdev/ into the root of your CE C toolchain. This
