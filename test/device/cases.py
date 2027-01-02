@@ -13,6 +13,7 @@ responses = (build / "responses.bin").read_bytes()
 blocks = {}
 indices = []
 cases = []
+RANDOM = 26
 
 
 def pack(data):
@@ -26,9 +27,10 @@ while requests:
     status, length, _ = struct.unpack_from("<III", responses)
     assert len(requests) >= 8 + size and len(responses) >= 12 + length
     assert max(size, length) <= 4096
-    cases.append((function, status, size, length))
-    pack(requests[8:8 + size])
-    pack(responses[12:12 + length])
+    if function != RANDOM:
+        cases.append((function, status, size, length))
+        pack(requests[8:8 + size])
+        pack(responses[12:12 + length])
     requests = requests[8 + size:]
     responses = responses[12 + length:]
 assert not responses and set(c[0] for c in cases) == set(range(1, 26))

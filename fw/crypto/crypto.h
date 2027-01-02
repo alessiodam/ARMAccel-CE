@@ -43,6 +43,7 @@ uint8_t run_mlkem768_decaps(uint8_t *in, unsigned size, crypto_output_t *out);
 uint8_t run_mldsa44_keygen(uint8_t *in, unsigned size, crypto_output_t *out);
 uint8_t run_mldsa44_sign(uint8_t *in, unsigned size, crypto_output_t *out);
 uint8_t run_mldsa44_verify(uint8_t *in, unsigned size, crypto_output_t *out);
+uint8_t run_random(uint8_t *in, unsigned size, crypto_output_t *out);
 
 static inline uint8_t verdict(bool ok)
 { return ok ? ARMACCEL_JOB_OK : ARMACCEL_JOB_REJECTED; }

@@ -328,6 +328,26 @@ static bool crypto_after_scratch(void)
   return done == (1ul << ARMACCEL_MLDSA44_KEYGEN) - 2;
 }
 
+static bool random_bytes(void)
+{
+  unsigned ones = 0;
+
+  if (!armaccel_random(input, sizeof input) || !armaccel_random(output, sizeof output)) return false;
+  if (!memcmp(input, output, 16)) return false;
+  for (unsigned i = 0; i < sizeof input; i++)
+    for (uint8_t byte = input[i]; byte; byte >>= 1) ones += byte & 1;
+  return ones > 15800 && ones < 16968 && armaccel_random(input, 1);
+}
+
+static bool random_limits(void)
+{
+  static const uint8_t none[2] = {0, 0}, too_many[2] = {1, 16};
+  const armaccel_input_t in[] = {{none, sizeof none}, {too_many, sizeof too_many}};
+  const armaccel_output_t out = {output, 32};
+  return armaccel_call(ARMACCEL_RANDOM, &in[0], 1, &out, 1) == ARMACCEL_JOB_REJECTED &&
+         armaccel_call(ARMACCEL_RANDOM, &in[1], 1, &out, 1) == ARMACCEL_JOB_REJECTED;
+}
+
 static bool sensor(uint8_t channel)
 {
   uint16_t samples[16];
@@ -422,6 +442,10 @@ int main(void)
   finish(scratch_kept());
   start("Crypto after scratch");
   finish(crypto_after_scratch());
+  start("Random");
+  finish(random_bytes());
+  start("Random limits");
+  finish(random_limits());
   start("IO sensor");
   finish(sensor(ARMACCEL_ADC_IO));
   start("Core sensor");

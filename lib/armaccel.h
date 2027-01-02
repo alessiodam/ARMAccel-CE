@@ -46,6 +46,8 @@ uint8_t armaccel_crypto_result(uint8_t ticket, const armaccel_output_t *outputs,
 uint8_t armaccel_call(uint8_t function, const armaccel_input_t *inputs, uint8_t input_count,
                       const armaccel_output_t *outputs, uint8_t output_count);
 
+bool armaccel_random(void *out, size_t size);
+
 bool armaccel_hash_init(armaccel_hash_t *hash, uint8_t kind);
 bool armaccel_hash_update(armaccel_hash_t *hash, const void *data, size_t size);
 bool armaccel_hash_final(armaccel_hash_t *hash, uint8_t *digest);

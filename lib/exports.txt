@@ -24,3 +24,4 @@ armaccel_sync
 armaccel_command
 armaccel_op
 armaccel_enter_bootloader
+armaccel_random

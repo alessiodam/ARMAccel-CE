@@ -3,7 +3,7 @@
 The firmware has the crypto below built in, so your program needs no kernel for it. `example/crypto` is a complete program that uses the common cases.
 
 !!! danger "You bring the random numbers"
-    The chip has no random source. Keys and nonces have to come from a cryptographic generator, and `rand()` is not one. Read [Use it safely](safety.md) first.
+    Keys and nonces have to come from a cryptographic generator, and `rand()` is not one. `armaccel_random()` is an extra source to mix in, not a replacement. Read [Use it safely](safety.md) first.
 
 ## Start and stop
 

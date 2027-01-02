@@ -1,5 +1,6 @@
 #include <string.h>
 #include "../../fw/crypto/crypto.h"
+#include "../../fw/src/jobs.h"
 
 #define OPEN 1
 #define WRITE 5
@@ -10,6 +11,9 @@
 #define WRITE_BINARY 5
 #define STACK_START (ARMACCEL_CRYPTO_AREA + ARMACCEL_CRYPTO_AREA_SIZE)
 #define PAINT 0xA5A5A5A5u
+#define SENSOR_LEVEL 19572
+
+enum { NOISE, STUCK, SAWTOOTH, PERIODIC, LOPSIDED, SILENT };
 
 typedef struct {
   uint32_t function, size;
@@ -38,6 +42,23 @@ static bool transfer(int operation, int file, void *data, uint32_t size)
 {
   uint32_t arguments[] = {file, (uint32_t)data, size};
   return !size || !semihost(operation, arguments);
+}
+
+uint8_t adc_sample(uint8_t input, uint8_t average, unsigned count, uint16_t *out)
+{
+  uint8_t way = ((uint8_t *)ARMACCEL_CRYPTO_AREA)[2];
+  uint32_t noise = 1;
+
+  if (input != ARMACCEL_ADC_CORE || average != 4 || way == SILENT) return ARMACCEL_JOB_TIMEOUT;
+  for (unsigned i = 0; i < count; i++) {
+    noise = noise * 1664525 + 1013904223;
+    out[i] = SENSOR_LEVEL + (noise >> 28);
+    if (way == STUCK && i >= count / 2) out[i] = SENSOR_LEVEL;
+    if (way == SAWTOOTH) out[i] = SENSOR_LEVEL + i * 37;
+    if (way == PERIODIC && i >= 7) out[i] = out[i - 7];
+    if (way == LOPSIDED && noise >> 30) out[i] = SENSOR_LEVEL;
+  }
+  return ARMACCEL_JOB_OK;
 }
 
 static uint32_t stack_used(void)

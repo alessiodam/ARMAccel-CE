@@ -31,8 +31,9 @@ Keys, points and signatures are big-endian and uncompressed, as in TLS. X25519 i
 | `ARMACCEL_SHA512_BLOCKS` | state 64, whole blocks | state 64 |
 | `ARMACCEL_KECCAK_ABSORB` | state 200, rate 1, zero 3, whole blocks | state 200 |
 | `ARMACCEL_KECCAK_SQUEEZE` | state 200, rate 1, blocks 1, zero 2 | state 200, data |
+| `ARMACCEL_RANDOM` | length 2, your own random data up to 4094 (optional) | random, as long as `length` |
 
-The last six are building blocks. Use the ready-made calls unless you need something those do not offer. `mu` is the
+The six before `ARMACCEL_RANDOM` are building blocks. Use the ready-made calls unless you need something those do not offer. `mu` is the
 64-byte message representative of FIPS 204. Sizes and round counts are little-endian. One call takes at most 4096 bytes
 of data, and PBKDF2 at most 10,000 rounds.
 

@@ -23,7 +23,7 @@ This runs the compiled crypto in QEMU, and compares it with Python's `cryptograp
 
 Run `make -C test/device` after building the firmware and installing the library in the toolchain. This runs the QEMU suite and packs its requests and checked responses into `test/device/bin/ARMCHECK.8xp`. The inputs include generated test keys. Never use them outside the tests.
 
-Send that program to a calculator with the matching firmware and library. Run `ARMCHECK` and wait for the recovery prompt. The program checks the version, transfers, all 25 crypto functions, single-use results, streaming hashes, HMAC, AES-GCM, the 16 KB kernel memory, a kernel against its eZ80 implementation, borrowed memory, whether a kernel can see crypto data, and three ADC channels. The ADC tests check for a response within range, not calibration.
+Send that program to a calculator with the matching firmware and library. Run `ARMCHECK` and wait for the recovery prompt. The program checks the version, transfers, all 26 crypto functions, single-use results, streaming hashes, HMAC, AES-GCM, the 16 KB kernel memory, a kernel against its eZ80 implementation, borrowed memory, whether a kernel can see crypto data, and three ADC channels. The ADC tests check for a response within range, not calibration.
 
 Press **Enter** to deliberately fault the coprocessor and check that communication recovers, or **Clear** to skip it. The summary opens at the first failure. Use the up and down arrows to review results and **Clear** to exit. The tests use RAM and do not write firmware.
 
@@ -45,6 +45,7 @@ Press **Enter** to deliberately fault the coprocessor and check that communicati
 | `test/both` | A program and lwIP-CE use the chip at the same time |
 | `test/solo` | lwIP-CE uses the chip by itself |
 | `test/bench` | Small jobs on both processors, with the time to send them |
+| `test/noise` | `ARMNOISE`: how much the sensors vary, and how long `armaccel_random()` takes. **2nd** saves 1,000,000 readings and **Alpha** 1,000 readings after each of 1,000 restarts, for the NIST entropy tests. Each needs about 1 MB of archive |
 
 After building the firmware and calculator program, run `python3 test/emulator/manager.py` from the repository root. It uses disposable chip images and checks the emulated flash after each run.
 

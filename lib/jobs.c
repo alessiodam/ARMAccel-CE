@@ -161,6 +161,24 @@ uint8_t armaccel_call(uint8_t function, const armaccel_input_t *inputs, uint8_t 
   return status;
 }
 
+bool armaccel_random(void *out, size_t size)
+{
+  uint8_t *to = out;
+
+  while (size) {
+    unsigned part = smaller(size, ARMACCEL_BULK_MAX);
+    uint8_t length[2];
+    const armaccel_input_t input = {length, sizeof length};
+    const armaccel_output_t output = {to, part};
+
+    put16(length, part);
+    if (armaccel_call(ARMACCEL_RANDOM, &input, 1, &output, 1) != ARMACCEL_JOB_OK) return false;
+    to += part;
+    size -= part;
+  }
+  return true;
+}
+
 static bool pool_copy(uint8_t op, unsigned offset, uint8_t *data, size_t size)
 {
   while (size) {

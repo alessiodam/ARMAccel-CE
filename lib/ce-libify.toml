@@ -1,5 +1,5 @@
 name = "ARMACCEL"
-lib-version = 1
+lib-version = 2
 src = "."
 headers = "."
 exports = "exports.txt"

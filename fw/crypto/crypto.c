@@ -35,6 +35,7 @@ static const struct {
     [ARMACCEL_MLDSA44_KEYGEN] = {run_mldsa44_keygen, 32, MLDSA44_PK_LEN + MLDSA44_SK_LEN},
     [ARMACCEL_MLDSA44_SIGN] = {run_mldsa44_sign, 32 + 64 + MLDSA44_SK_LEN, MLDSA44_SIG_LEN},
     [ARMACCEL_MLDSA44_VERIFY] = {run_mldsa44_verify, 64 + MLDSA44_PK_LEN + MLDSA44_SIG_LEN, 0},
+    [ARMACCEL_RANDOM] = {run_random, VARIABLE, VARIABLE},
 };
 
 static uint8_t *workspace_start;

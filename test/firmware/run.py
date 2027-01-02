@@ -13,8 +13,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESCCM, AESGCM
 NAMES = """none X25519 SHA256_BLOCKS SHA512_BLOCKS KECCAK_ABSORB KECCAK_SQUEEZE PBKDF2 AES RSA_PUBLIC
 P256_PUBLIC P256_SECRET P256_SIGN P256_VERIFY P384_PUBLIC P384_SECRET P384_SIGN P384_VERIFY
 MLKEM512_KEYGEN MLKEM512_ENCAPS MLKEM512_DECAPS MLKEM768_KEYGEN MLKEM768_ENCAPS MLKEM768_DECAPS
-MLDSA44_KEYGEN MLDSA44_SIGN MLDSA44_VERIFY""".split()
-OK, REJECTED = 1, 2
+MLDSA44_KEYGEN MLDSA44_SIGN MLDSA44_VERIFY RANDOM""".split()
+OK, REJECTED, TIMEOUT = 1, 2, 3
 CBC_ENCRYPT, CBC_DECRYPT, CTR, GCM_ENCRYPT, GHASH, CCM_ENCRYPT, CCM_VERIFY = range(7)
 STACK_BUDGET = 0xFF8 - 128
 SHA256_START = struct.pack(">8I", 0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19)
@@ -246,6 +246,22 @@ def mlkem_tests():
     expect("MLKEM512_DECAPS", sent[:768] + keys[800:], sent[768:], label="round trip")
 
 
+def random_tests():
+    noise, samples = 1, b""
+    for _ in range(1024):
+        noise = (noise * 1664525 + 1013904223) % 2**32
+        samples += struct.pack("<H", 19572 + (noise >> 28))
+    for length, extra in ((1, b"\0"), (32, b"\0"), (32, b"\0" + os.urandom(32)), (4096, b"\0"), (4096, bytes(4094))):
+        expect("RANDOM", struct.pack("<H", length) + extra, hashlib.shake_256(samples + extra).digest(length),
+               label=f"{length} bytes, {len(extra)} extra")
+    for way, label in enumerate(("stuck", "sawtooth", "periodic", "lopsided"), 1):
+        expect("RANDOM", struct.pack("<HB", 32, way), status=REJECTED, label=f"{label} sensor")
+    expect("RANDOM", struct.pack("<HB", 32, 5), status=TIMEOUT, label="silent sensor")
+    expect("RANDOM", struct.pack("<HB", 0, 0), status=REJECTED, label="no length")
+    expect("RANDOM", struct.pack("<HB", 4097, 0), status=REJECTED, label="too long")
+    expect("RANDOM", b"\1", status=REJECTED, label="short request")
+
+
 def main():
     hash_tests()
     aes_tests()
@@ -255,6 +271,7 @@ def main():
     x25519_tests()
     mldsa_tests()
     mlkem_tests()
+    random_tests()
     responses = run([(name, data) for name, data, *_ in tests])
     failed = len(tests) != len(responses)
     for (name, _, output, status, label), (got_status, got, stack) in zip(tests, responses):

@@ -25,6 +25,7 @@ Everything is in `armaccel.h`. Programs link the `ARMACCEL` library, which has t
 | `armaccel_call(function, inputs, count, outputs, count)` | Runs a [built-in function](../crypto/functions.md) and waits |
 | `armaccel_crypto(function, inputs, count)` | Starts one. Returns a ticket, or 0 |
 | `armaccel_crypto_result(ticket, outputs, count)` | Its status, or 0 while it runs |
+| `armaccel_random(out, size)` | Random bytes from sensor noise. `false` when it failed. Needs firmware 0.3.0. See [Use it safely](../crypto/safety.md) |
 | `armaccel_hash_init`, `armaccel_hash_update`, `armaccel_hash_final` | Hash data of any length |
 | `armaccel_hmac(kind, key, key_size, data, size, mac)` | HMAC |
 | `armaccel_gcm_encrypt(gcm, in, out, size, tag)` | AES-GCM |
