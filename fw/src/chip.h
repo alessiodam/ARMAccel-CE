@@ -16,10 +16,9 @@ void enter_bootloader(void) __attribute__((noreturn));
 
 void spi_init(void);
 unsigned spi_recv(uint8_t *to, unsigned size);
-void spi_send(const uint8_t *from, unsigned size);
+bool spi_send(const uint8_t *from, unsigned size);
 void spi_ready(uint8_t reply);
 
-void wipe(volatile void *from, volatile void *to);
 void wipe_stack(void);
 
 #endif

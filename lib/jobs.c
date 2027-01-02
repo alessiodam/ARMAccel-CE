@@ -1,4 +1,5 @@
 #include "armaccel.h"
+#include "chip.h"
 #include <string.h>
 
 #define COMMAND_SIZE 10
@@ -7,6 +8,7 @@
 #define COMMAND_TOTAL 4
 #define COMMAND_TAG 6
 #define COPY_TRIES 3
+#define FAST_JOB_TRIES 2
 #define CALL_SECONDS 20
 #define CLOCK_SECONDS (*(volatile uint8_t *)0xF30000)
 
@@ -34,9 +36,10 @@ static void put16(uint8_t *at, unsigned value)
 static unsigned smaller(unsigned a, unsigned b)
 { return a < b ? a : b; }
 
-static void wipe(volatile uint8_t *at, size_t size)
+static void wipe(uint8_t *at, size_t size)
 {
-  while (size--) *at++ = 0;
+  memset(at, 0, size);
+  asm volatile("" : : "r"(at) : "memory");
 }
 
 static uint8_t job_status(const uint8_t *header, uint8_t tag)
@@ -44,7 +47,7 @@ static uint8_t job_status(const uint8_t *header, uint8_t tag)
 
 static uint8_t job_result(uint8_t tag, void *reply, size_t size)
 {
-  if (!armaccel_sync()) return ARMACCEL_JOB_NONE;
+  if (!chip_idle && !armaccel_sync()) return ARMACCEL_JOB_NONE;
   return armaccel_op(ARMACCEL_OP_RESULT, true, reply, size) ? job_status(reply, tag) : ARMACCEL_JOB_LOST;
 }
 
@@ -68,12 +71,50 @@ static bool send_chunk(uint8_t function, unsigned offset, unsigned size, size_t 
   return armaccel_command(cdb, false, staging, size);
 }
 
+static bool fast_send(uint8_t function, const armaccel_input_t *inputs, uint8_t count, size_t total, uint8_t ticket)
+{
+  uint8_t cdb[COMMAND_SIZE] = {ARMACCEL_OP_CRYPTO, function};
+  unsigned staged = 0;
+
+  cdb[COMMAND_TAG] = ticket;
+  if (!fast_open(cdb, false, total)) return false;
+  for (; count--; inputs++) {
+    const uint8_t *from = inputs->data;
+    size_t left = inputs->size;
+
+    while (left) {
+      unsigned part = smaller(left, ARMACCEL_MAX_DATA - staged);
+
+      if (part == ARMACCEL_MAX_DATA) spi_frame(from, NULL, part);
+      else {
+        memcpy(staging + staged, from, part);
+        staged += part;
+        if (staged == ARMACCEL_MAX_DATA) {
+          spi_frame(staging, NULL, staged);
+          staged = 0;
+        }
+      }
+      from += part;
+      left -= part;
+    }
+  }
+  if (staged) spi_frame(staging, NULL, staged);
+  return fast_close(ARMACCEL_OP_CRYPTO);
+}
+
 uint8_t armaccel_crypto(uint8_t function, const armaccel_input_t *inputs, uint8_t count)
 {
   size_t total = total_size(inputs, count);
   unsigned sent = 0, staged = 0;
   uint8_t ticket = next_tag();
   bool ok = total && total <= ARMACCEL_CRYPTO_AREA_SIZE;
+
+  if (ok && chip_fast) {
+    ok = false;
+    for (uint8_t tries = FAST_JOB_TRIES; !ok && tries--;) ok = fast_send(function, inputs, count, total, ticket);
+    wipe(staging, smaller(total, sizeof staging));
+    return ok ? ticket : 0;
+  }
 
   for (; ok && count; inputs++, count--) {
     const uint8_t *from = inputs->data;
@@ -105,6 +146,46 @@ static bool fetch_chunk(uint8_t ticket, unsigned offset, unsigned size)
   return armaccel_command(cdb, true, staging, size);
 }
 
+static bool fast_fetch(uint8_t ticket, const armaccel_output_t *outputs, uint8_t count, size_t total, uint8_t *status)
+{
+  uint8_t cdb[COMMAND_SIZE] = {ARMACCEL_OP_SECRET};
+  uint8_t header[ARMACCEL_RESULT_HEADER];
+  unsigned at = 0, held = 0;
+
+  cdb[COMMAND_TAG] = ticket;
+  if (!fast_open(cdb, true, total) || fast_reply(ARMACCEL_OP_SECRET) != FAST_OK) return false;
+  spi_frame(NULL, header, sizeof header);
+  *status = job_status(header, ticket);
+  if (*status != ARMACCEL_JOB_OK) return fast_close(ARMACCEL_OP_SECRET);
+  for (; count--; outputs++) {
+    uint8_t *to = outputs->data;
+    size_t left = outputs->size;
+
+    while (left) {
+      unsigned part;
+
+      if (at == held && left >= ARMACCEL_MAX_DATA) {
+        part = ARMACCEL_MAX_DATA;
+        spi_frame(NULL, to, part);
+        total -= part;
+      } else {
+        if (at == held) {
+          held = smaller(total, ARMACCEL_MAX_DATA);
+          spi_frame(NULL, staging, held);
+          total -= held;
+          at = 0;
+        }
+        part = smaller(left, held - at);
+        memcpy(to, staging + at, part);
+        at += part;
+      }
+      to += part;
+      left -= part;
+    }
+  }
+  return fast_close(ARMACCEL_OP_SECRET);
+}
+
 uint8_t armaccel_crypto_result(uint8_t ticket, const armaccel_output_t *outputs, uint8_t count)
 {
   unsigned total = ARMACCEL_RESULT_HEADER, fetched, at = ARMACCEL_RESULT_HEADER;
@@ -112,7 +193,15 @@ uint8_t armaccel_crypto_result(uint8_t ticket, const armaccel_output_t *outputs,
 
   for (uint8_t i = 0; i < count; i++) total += outputs[i].size;
   fetched = smaller(total, ARMACCEL_MAX_DATA);
-  if (!armaccel_sync()) return ARMACCEL_JOB_NONE;
+  if (!chip_idle && !armaccel_sync()) return ARMACCEL_JOB_NONE;
+  if (chip_fast) {
+    bool ok = false;
+
+    for (uint8_t tries = FAST_JOB_TRIES; !ok && tries--;)
+      ok = fast_fetch(ticket, outputs, count, total - ARMACCEL_RESULT_HEADER, &status);
+    wipe(staging, fetched);
+    if (ok) return status;
+  }
   status = fetch_chunk(ticket, 0, fetched) ? job_status(staging, ticket) : ARMACCEL_JOB_LOST;
   for (; status == ARMACCEL_JOB_OK && count; outputs++, count--) {
     uint8_t *to = outputs->data;
@@ -181,8 +270,9 @@ bool armaccel_random(void *out, size_t size)
 
 static bool pool_copy(uint8_t op, unsigned offset, uint8_t *data, size_t size)
 {
+  if (offset > ARMACCEL_POOL_BORROWED_SIZE || size > ARMACCEL_POOL_BORROWED_SIZE - offset) return false;
   while (size) {
-    unsigned part = smaller(size, ARMACCEL_MAX_DATA);
+    unsigned part = smaller(size, chip_fast ? ARMACCEL_POOL_BORROWED_SIZE : ARMACCEL_MAX_DATA);
     uint8_t cdb[COMMAND_SIZE] = {op};
     uint8_t tries = COPY_TRIES;
 
@@ -206,6 +296,7 @@ bool armaccel_run(unsigned entry, unsigned argument)
 {
   uint8_t cdb[COMMAND_SIZE] = {ARMACCEL_OP_RUN};
 
+  if (entry >= ARMACCEL_POOL_BORROWED_SIZE || argument >= ARMACCEL_POOL_BORROWED_SIZE) return false;
   put16(cdb + COMMAND_OFFSET, entry);
   put16(cdb + COMMAND_TOTAL, argument);
   run_tag = cdb[COMMAND_TAG] = next_tag();

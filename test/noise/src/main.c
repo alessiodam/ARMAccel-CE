@@ -114,7 +114,7 @@ static bool refresh(void)
 
 static void show_number(void)
 {
-  uint8_t number[NUMBER_SIZE];
+  uint8_t number[NUMBER_SIZE] = {0};
   char line[40];
   clock_t began = clock();
   bool ok = armaccel_random(number, sizeof number);
@@ -164,7 +164,7 @@ static void record(bool restarts)
   text(NUMBER_ROW + 1, "Hold CLEAR to stop");
   text(NUMBER_ROW + 2, "");
   for (uint8_t i = 0; i < FILES; i++) {
-    sprintf(name, "%s%02u", restarts ? "NSTART" : "NLONG", i);
+    snprintf(name, sizeof name, "%s%02u", restarts ? "NSTART" : "NLONG", i);
     sprintf(line, "%s of %u", name, FILES);
     text(NUMBER_ROW, line);
     if (!is_used(name) && !record_file(name, restarts)) {

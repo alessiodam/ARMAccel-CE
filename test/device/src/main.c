@@ -3,8 +3,11 @@
 #include "../../../kernels/mandelbrot.c"
 #include "../../../kernels/scan.c"
 #include <armaccel.h>
+#include <fileioc.h>
+#include <stdio.h>
 #include <string.h>
 #include <ti/getcsc.h>
+#include <ti/info.h>
 #include <ti/screen.h>
 #include <time.h>
 
@@ -20,6 +23,9 @@ typedef struct {
 #define UPPER ARMACCEL_POOL_SIZE
 #define SCAN_AT ((sizeof scan + 3) & ~3u)
 #define PAGE 7
+#define RESULTS "ARMCHECK"
+#define LINE 48
+#define MOST_TESTS 256
 
 static const char *const functions[] = {"",
                                         "X25519",
@@ -49,9 +55,14 @@ static const char *const functions[] = {"",
                                         "DSA44 verify"};
 static uint8_t input[4096], output[4096], expected[4096];
 static const uint16_t *next = indices;
-static const char *names[COUNT(cases) + 64];
-static bool passed[COUNT(names)];
-static unsigned tests, failures;
+static const char *names[MOST_TESTS];
+static bool passed[MOST_TESTS];
+static unsigned took[MOST_TESTS];
+static unsigned tests, failures, startup;
+static clock_t began;
+static uint8_t status, info[ARMACCEL_INFO_SIZE + ARMACCEL_RELEASE_SIZE];
+static char report[(MOST_TESTS + 4) * LINE];
+_Static_assert(COUNT(cases) + 64 <= MOST_TESTS, "Too many tests");
 
 static void text(uint8_t row, const char *s)
 {
@@ -70,6 +81,29 @@ static void number(unsigned n)
   os_PutStrLine(p);
 }
 
+static unsigned since(clock_t from)
+{ return (unsigned)((uint32_t)(clock() - from) * 1000 / CLOCKS_PER_SEC); }
+
+static bool save(const char *stage)
+{
+  const system_info_t *os = os_GetSystemInfo();
+  char *at = report;
+  uint8_t file;
+  bool ok;
+
+  at += sprintf(at, "%s: %u of %u passed\n", stage, tests - failures, tests);
+  at += sprintf(at, "OS %u.%u.%u.%u, init %u in %u ms\nInfo", os->osMajorVersion, os->osMinorVersion,
+                os->osRevisionVersion, os->osBuildVersion, status, startup);
+  for (uint8_t i = 0; i < sizeof info; i++) at += sprintf(at, " %u", info[i]);
+  *at++ = '\n';
+  for (unsigned i = 0; i < tests; i++)
+    at += sprintf(at, "%u %s %s %u ms\n", i + 1, passed[i] ? "OK" : "FAIL", names[i], took[i]);
+  file = ti_Open(RESULTS, "w");
+  ok = file && ti_Write(report, at - report, 1, file) == 1 && ti_SetArchiveStatus(true, file);
+  if (file) ti_Close(file);
+  return ok;
+}
+
 static void start(const char *name)
 {
   names[tests] = name;
@@ -78,10 +112,12 @@ static void start(const char *name)
   number(tests + 1);
   os_PutStrLine("  ");
   os_PutStrLine(name);
+  began = clock();
 }
 
 static void finish(bool ok)
 {
+  took[tests] = since(began);
   passed[tests++] = ok;
   if (!ok) {
     failures++;
@@ -108,15 +144,15 @@ static void crypto(void)
     const armaccel_input_t in = {input, c->input};
     const armaccel_output_t out = {output, c->output};
     memset(output, 0xa5, c->output);
-    uint8_t status = armaccel_call(c->function, &in, 1, &out, 1);
-    finish(status == c->status && !memcmp(output, expected, c->output));
+    uint8_t result = armaccel_call(c->function, &in, 1, &out, 1);
+    finish(result == c->status && !memcmp(output, expected, c->output));
     if (c->function == ARMACCEL_X25519 && c->status == ARMACCEL_JOB_OK) {
       start("One-time result");
       uint8_t ticket = armaccel_crypto(c->function, &in, 1);
-      clock_t began = clock();
-      do status = armaccel_crypto_result(ticket, &out, 1);
-      while (!status && clock() - began < 3 * CLOCKS_PER_SEC);
-      finish(ticket && status == ARMACCEL_JOB_OK && !memcmp(output, expected, c->output) &&
+      clock_t sent = clock();
+      do result = armaccel_crypto_result(ticket, &out, 1);
+      while (!result && clock() - sent < 3 * CLOCKS_PER_SEC);
+      finish(ticket && result == ARMACCEL_JOB_OK && !memcmp(output, expected, c->output) &&
              armaccel_crypto_result(ticket, &out, 1) == ARMACCEL_JOB_LOST);
     }
   }
@@ -207,7 +243,8 @@ static bool upper_closed(void)
 {
   uint8_t byte = 1;
   return !armaccel_read(UPPER, &byte, 1) && !armaccel_write(UPPER, &byte, 1) && !armaccel_write(UPPER - 1, input, 2) &&
-         armaccel_read(UPPER - 1, &byte, 1);
+         !armaccel_write(0x10000, &byte, 1) && !armaccel_read(0x10000, &byte, 1) && !armaccel_run(0x10000, 0) &&
+         !armaccel_run(0, 0x10000) && armaccel_read(UPPER - 1, &byte, 1);
 }
 
 static bool upper_is(uint8_t value)
@@ -353,10 +390,10 @@ static bool sensor(uint8_t channel)
   uint16_t samples[16];
   if (!armaccel_adc(channel, 4, COUNT(samples))) return false;
   clock_t t = clock();
-  uint8_t status;
-  do status = armaccel_adc_result(samples, COUNT(samples));
-  while (!status && clock() - t < 2 * CLOCKS_PER_SEC);
-  if (status != ARMACCEL_JOB_OK) return false;
+  uint8_t result;
+  do result = armaccel_adc_result(samples, COUNT(samples));
+  while (!result && clock() - t < 2 * CLOCKS_PER_SEC);
+  if (result != ARMACCEL_JOB_OK) return false;
   for (unsigned i = 0; i < COUNT(samples); i++)
     if (!samples[i] || samples[i] == 65535) return false;
   return true;
@@ -369,7 +406,7 @@ static bool recovery(void)
   return armaccel_run_wait(NULL) == ARMACCEL_JOB_LOST && echo();
 }
 
-static void results(void)
+static void results(bool saved)
 {
   unsigned first = 0;
   while (first < tests && passed[first]) first++;
@@ -386,6 +423,7 @@ static void results(void)
       os_PutStrLine(" ");
       os_PutStrLine(names[i]);
     }
+    text(8, saved ? "Saved " RESULTS : "Cannot save " RESULTS);
     text(9, "UP/DOWN pages  CLEAR end");
     uint8_t k;
     while (!(k = os_GetCSC())) {}
@@ -399,14 +437,16 @@ int main(void)
 {
   os_ClrHome();
   text(0, "ARMCHECK");
-  uint8_t status = armaccel_init();
+  began = clock();
+  status = armaccel_init();
+  startup = since(began);
   if (status != ARMACCEL_OK) {
     text(2, armaccel_strerror(status));
+    save("Not started");
     text(9, "CLEAR to exit");
     while (os_GetCSC() != sk_Clear) {}
     return 0;
   }
-  uint8_t info[ARMACCEL_INFO_SIZE + ARMACCEL_RELEASE_SIZE];
   start("Firmware version");
   finish(armaccel_op(ARMACCEL_OP_INFO, true, info, sizeof info) && info[0] == ARMACCEL_VERSION &&
          !memcmp(info + ARMACCEL_INFO_SIZE, expected_version, sizeof expected_version));
@@ -452,6 +492,7 @@ int main(void)
   finish(sensor(ARMACCEL_ADC_CORE));
   start("Temp sensor");
   finish(sensor(ARMACCEL_ADC_TEMP));
+  bool saved = save("Before crash test");
   text(7, "Optional ARM crash test");
   text(8, "ENTER reset ARM and test");
   text(9, "CLEAR skip to results");
@@ -462,9 +503,10 @@ int main(void)
   if (k == sk_Enter) {
     start("Crash recovery");
     finish(recovery());
+    saved = save("Complete");
   }
   armaccel_cleanup();
-  results();
+  results(saved);
   os_ClrHome();
   return 0;
 }

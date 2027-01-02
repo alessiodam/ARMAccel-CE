@@ -83,14 +83,14 @@ static bool offline_tests(void)
   lwip_use_armaccel(false);
   ok = tls_x25519_secret(expected, scalar, point);
   lwip_use_armaccel(true);
-  sprintf(text, "eZ80 X25519: %lu ms", ms_since(start));
+  snprintf(text, sizeof text, "eZ80 X25519: %lu ms", ms_since(start));
   say(text);
   pass &= ok;
 
   start = clock();
   error = lwip_wifi_x25519(scalar, point, out);
   ok = error == LWIP_WIFI_OK && !memcmp(out, expected, 32);
-  sprintf(text, "lwIP+ARM: %s %lu ms", ok ? "OK" : "FAIL", ms_since(start));
+  snprintf(text, sizeof text, "lwIP+ARM: %s %lu ms", ok ? "OK" : "FAIL", ms_since(start));
   say(text);
   if (error == LWIP_WIFI_ERR_NO_BRIDGE) say("ARMAccel on in lwIP app?");
   pass &= ok;
@@ -101,7 +101,7 @@ static bool offline_tests(void)
   else {
     uint8_t good = 0;
 
-    sprintf(text, "chip reset cause %u", reset_cause());
+    snprintf(text, sizeof text, "chip reset cause %u", reset_cause());
     say(text);
     for (uint8_t i = 0; i < 10; i++) {
       if (!kernel_row(&shared, true)) continue;
@@ -109,13 +109,13 @@ static bool offline_tests(void)
       else good++;
     }
     ok = good == 10;
-    sprintf(text, "Both at once: %u/10", good);
+    snprintf(text, sizeof text, "Both at once: %u/10", good);
     say(text);
   }
   if (!ok) {
-    sprintf(text, "%s e%u", bad_step, bad_code);
+    snprintf(text, sizeof text, "%s e%u", bad_step, bad_code);
     say(text);
-    sprintf(text, "cause %u bridge %02X", reset_cause(), lwip_wifi_crypto_caps());
+    snprintf(text, sizeof text, "cause %u bridge %02X", reset_cause(), lwip_wifi_crypto_caps());
     say(text);
   }
   return pass && ok;
@@ -135,8 +135,8 @@ static void on_event(struct lwip_socket *socket, lwip_socket_event_type_t type, 
   if (type == LWIP_SOCKET_EV_STATE_CHANGE) {
     const lwip_socket_state_data_t *change = data;
     if (!change) return;
-    sprintf(text, "%5lu %s", ms_since(tls_start),
-            (unsigned)change->current < sizeof names / sizeof *names ? names[change->current] : "?");
+    snprintf(text, sizeof text, "%5lu %s", ms_since(tls_start),
+             (unsigned)change->current < sizeof names / sizeof *names ? names[change->current] : "?");
     say(text);
     if (change->current == LWIP_STATUS_CONNECTED) connected = true;
     else if (change->current >= LWIP_STATUS_CLOSED) failed = true;
@@ -144,8 +144,8 @@ static void on_event(struct lwip_socket *socket, lwip_socket_event_type_t type, 
     const lwip_socket_error_data_t *error = data;
     if (error) {
 
-      sprintf(text, "ERR c%u o%u e%d r%d s%d", error->component, error->operation, (int)error->err, error->raw_error,
-              (int)error->status);
+      snprintf(text, sizeof text, "ERR c%u o%u e%d r%d s%d", error->component, error->operation, (int)error->err,
+               error->raw_error, (int)error->status);
       say(text);
     }
     failed = true;
@@ -163,7 +163,7 @@ static void online_test(const char *host)
   os_ClrHome();
   memset(&wifi, 0, sizeof wifi);
   got = lwip_wifi_get_state(&wifi);
-  sprintf(text, "WiFi %s e%d reason %u %ddB", wifi.connected ? "on" : "OFF", got, wifi.reason, wifi.rssi);
+  snprintf(text, sizeof text, "WiFi %s e%d reason %u %ddB", wifi.connected ? "on" : "OFF", got, wifi.reason, wifi.rssi);
   say(text);
   say(host);
   tls_start = clock();
@@ -174,13 +174,13 @@ static void online_test(const char *host)
   }
   lwip_socket_on_event(socket, LWIP_SOCKET_EVENTF_ALL, on_event, NULL);
   if ((error = lwip_socket_connect(socket, host, 443)) != LWIP_OK) {
-    sprintf(text, "Connect refused: e%d", (int)error);
+    snprintf(text, sizeof text, "Connect refused: e%d", (int)error);
     say(text);
     failed = true;
   }
   while (!connected && !failed && ms_since(tls_start) < TIMEOUT_MS && os_GetCSC() != sk_Clear) lwip_service_events();
-  sprintf(text, "%s %lu ms, e%d", connected ? "TLS OK:" : "No TLS:", ms_since(tls_start),
-          (int)lwip_socket_last_error(socket));
+  snprintf(text, sizeof text, "%s %lu ms, e%d", connected ? "TLS OK:" : "No TLS:", ms_since(tls_start),
+           (int)lwip_socket_last_error(socket));
   say(text);
   lwip_socket_destroy(socket);
 }

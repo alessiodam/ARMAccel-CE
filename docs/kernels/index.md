@@ -182,8 +182,8 @@ not use this memory.
 
 ## When it is worth it
 
-Sending or fetching 512 bytes takes about 2.5 ms, and starting an empty kernel takes about 3 ms. A job that takes the
-eZ80 less than 5 ms is not worth sending. `test/bench` compares ten small jobs.
+Sending or fetching takes about 1.5 ms for every 512 bytes, and an empty kernel takes about 1.3 ms, measured in an
+emulator. One large transfer is faster than many small ones. A job that takes the eZ80 less than 2 ms is not worth sending. `test/bench` compares ten small jobs.
 
 ## Secrets
 

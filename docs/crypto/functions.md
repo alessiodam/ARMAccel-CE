@@ -39,6 +39,7 @@ of data, and PBKDF2 at most 10,000 rounds.
 
 Three of them check less than their name suggests:
 
+- `ARMACCEL_AES` with mode `ARMACCEL_AES_GCM_SEAL` or `_OPEN` does a whole AES-GCM message. The counter holds the 12-byte nonce, the hash key field holds the text size and the additional data size, 2 bytes each, and the data is the text, then the additional data, each padded to 16 bytes. `_OPEN` takes the tag as MAC and refuses a wrong one. `INFO` shows whether the firmware has these modes: `ARMACCEL_FEATURE_GCM`.
 - `ARMACCEL_AES` with mode `ARMACCEL_AES_CCM_VERIFY` returns a MAC. Comparing it is up to you.
 - `ARMACCEL_RSA_PUBLIC` is the bare RSA operation. Check the padding yourself, and refuse exponents below 3.
 - `ARMACCEL_MLDSA44_SIGN` and `_VERIFY` need `mu`, not the message. `example/all/src/message_digest.c` computes it.

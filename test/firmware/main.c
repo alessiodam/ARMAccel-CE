@@ -12,6 +12,8 @@
 #define STACK_START (ARMACCEL_CRYPTO_AREA + ARMACCEL_CRYPTO_AREA_SIZE)
 #define PAINT 0xA5A5A5A5u
 #define SENSOR_LEVEL 19572
+#define SYSTICK ((volatile uint32_t *)0xE000E010)
+#define TICKS 0xFFFFFF
 
 enum { NOISE, STUCK, SAWTOOTH, PERIODIC, LOPSIDED, SILENT, DRIFTING, ALTERNATING };
 
@@ -20,7 +22,7 @@ typedef struct {
 } request_t;
 
 typedef struct {
-  uint32_t status, size, stack;
+  uint32_t status, size, stack, ticks;
 } response_t;
 
 static int semihost(int operation, const void *argument)
@@ -80,7 +82,9 @@ static void __attribute__((noinline)) serve(int requests, int responses)
   while (transfer(READ, requests, &request, sizeof request)) {
     transfer(READ, requests, (void *)ARMACCEL_CRYPTO_AREA, request.size);
     for (uint32_t *at = (uint32_t *)STACK_START; at < (uint32_t *)__builtin_frame_address(0) - 32; at++) *at = PAINT;
+    SYSTICK[2] = 0;
     response.status = crypto_run(request.function, request.size, &out);
+    response.ticks = TICKS - SYSTICK[2];
     response.stack = stack_used();
     response.size = response.status == ARMACCEL_JOB_OK ? out.size : 0;
     transfer(WRITE, responses, &response, sizeof response);
@@ -91,6 +95,8 @@ static void __attribute__((noinline)) serve(int requests, int responses)
 void reset(void)
 {
   memset((void *)0x20000000, 0, 0x1000);
+  SYSTICK[1] = TICKS;
+  SYSTICK[0] = 5;
   serve(open_file("requests.bin", READ_BINARY), open_file("responses.bin", WRITE_BINARY));
   semihost(EXIT, (void *)EXIT_OK);
 }

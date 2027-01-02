@@ -5,6 +5,7 @@ Copy the one that is closest to what you want.
 | Folder | Program | Shows |
 | --- | --- | --- |
 | `example/kernel` | `ARMKERN` | The smallest program with its own kernel. It counts primes |
+| `example/raytrace` | `ARMRAY` | The same raytracer on both processors, with the time of each |
 | `example/crypto` | `ARMSAFE` | The built-in crypto. No kernel needed |
 | `example/all` | `ARMDEMO` | Everything, with a user interface made with CEUI |
 
@@ -13,6 +14,10 @@ All of them need the `ARMACCEL` library, and ARMAccel on the chip.
 ## ARMKERN
 
 The kernel is in `src/accelkernel/primes.c`, and the program in `src/main.c`. [Write a kernel](../kernels/index.md) explains it step by step.
+
+## ARMRAY
+
+Draws chrome, gold and glass spheres with three colored lights, soft shadows, reflections and refraction. Both chips compile the same fixed-point code in `src/accelkernel/scene.h`. The ARM draws the whole picture first. Press a key, and the eZ80 gets the same time to draw it in blocks that get smaller. The result shows how far it came, how long all pixels would take, and how many pixels differ. Press **Clear** to stop the eZ80.
 
 ## ARMSAFE
 

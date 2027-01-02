@@ -47,7 +47,7 @@ with ZipFile(out / f"ARMAccel-{version}-developer.zip", "w", ZIP_DEFLATED) as ar
     archive.write(out / "ARMACCEL.lib", "CEdev/lib/libload/ARMACCEL.lib")
     for name in ("armaccel.h", "armaccel_proto.h"):
         archive.write(out / name, "CEdev/include/" + name)
-    for name in ("ARMDEMO.8xp", "ARMKERN.8xp", "ARMSAFE.8xp"):
+    for name in ("ARMDEMO.8xp", "ARMKERN.8xp", "ARMRAY.8xp", "ARMSAFE.8xp"):
         archive.write(out / name, "examples/" + name)
     archive.write("fw/build/firmware.bin", "firmware/firmware.bin")
     # Include project sources, docs and build rules, excluding generated files and vendor downloads.

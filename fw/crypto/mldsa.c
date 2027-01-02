@@ -231,13 +231,6 @@ static int use_hint_parts(bool h, int r1, int r0)
   return r1 == 0 ? MLDSA_W1_M - 1 : r1 - 1;
 }
 
-static inline int use_hint(bool h, mldsa_coeff r)
-{
-  int r0;
-  int r1 = decompose(r, &r0);
-  return use_hint_parts(h, r1, r0);
-}
-
 static void mldsa_unpack(mldsa_coeff *out, const uint8_t *in, unsigned bits, int b, int canon)
 {
   const uint8_t *p = in + 32 * bits;

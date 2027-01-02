@@ -6,6 +6,7 @@
 #define OS_END ((const uint8_t *)0x0C0000)
 #define ANY 0x100
 #define COPROCESSOR 1
+#define MATCHES(at, sig) matches(at, sig, sizeof(sig) / sizeof(sig[0]))
 #define CHECK(slot, anchor, offset, sig) check(&(slot), anchor, offset, sig, sizeof(sig) / sizeof(sig[0]))
 
 static const uint16_t power_on_signature[] = {0xFD, 0x21, 0x80, 0x00, 0xD0, 0xFD, 0xCB, 0x42, 0x7E, 0xC8, 0xED, 0x38,
@@ -53,11 +54,28 @@ static void check(match_t *slot, const uint8_t *anchor, uint8_t offset, const ui
 static void *unique(match_t slot)
 { return slot.duplicate ? NULL : (void *)slot.address; }
 
+static bool known_routines(const uint8_t *detect, const uint8_t *on, const uint8_t *off, const uint8_t *select)
+{
+  if (!MATCHES(on, power_on_signature) || !MATCHES(select, select_signature)) return false;
+  if (!(MATCHES(detect, detect_58_signature) && MATCHES(off, power_off_58_signature)) &&
+      !(MATCHES(detect, detect_54_signature) && MATCHES(off, power_off_54_signature)))
+    return false;
+  os_detect = (void *)detect;
+  os_power_on = (void *)on;
+  os_power_off = (void *)off;
+  os_select = (void *)select;
+  return true;
+}
+
 static void locate_routines(void)
 {
   match_t detect_54 = {0}, detect_58 = {0}, off_54 = {0}, off_58 = {0}, on = {0}, select = {0};
   const uint8_t *at = OS_START + 3;
   const uint8_t *end = OS_END + 15;
+
+  if (known_routines((void *)0x04C5BA, (void *)0x04C0D3, (void *)0x04C139, (void *)0x04C1DA) ||
+      known_routines((void *)0x0B90F0, (void *)0x0B8C90, (void *)0x0B8CF1, (void *)0x0B8D70))
+    return;
 
   // Every signature contains CB 42 or CB 47. Scan flash once and check
   // the complete patterns only at these anchors. The bounds apply to
