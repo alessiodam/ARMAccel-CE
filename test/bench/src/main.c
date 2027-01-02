@@ -114,8 +114,9 @@ static bool race(uint8_t i, uint8_t y)
     uint32_t slow = arm > ez80 ? arm : ez80, fast = arm > ez80 ? ez80 : arm;
     uint32_t tenths = slow * 10 / (fast ? fast : 1);
 
-    if (tenths < 100) sprintf(ratio, "%lu.%lux", (unsigned long)(tenths / 10), (unsigned long)(tenths % 10));
-    else sprintf(ratio, "%lux", (unsigned long)(tenths / 10));
+    if (tenths < 100)
+      snprintf(ratio, sizeof ratio, "%lu.%lux", (unsigned long)(tenths / 10), (unsigned long)(tenths % 10));
+    else snprintf(ratio, sizeof ratio, "%lux", (unsigned long)(tenths / 10));
   }
   print(b, 168, y, BLACK);
   print(c, 224, y, GREY);

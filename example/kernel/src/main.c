@@ -36,10 +36,10 @@ static void show(const primes_t *job, uint32_t count)
 {
   char text[27];
 
-  sprintf(text, "%lu primes below %lu", (unsigned long)count, (unsigned long)job->limit);
+  snprintf(text, sizeof text, "%lu primes below %lu", (unsigned long)count, (unsigned long)job->limit);
   os_PutStrFull(text);
   os_NewLine();
-  sprintf(text, "Largest: %lu", (unsigned long)job->largest[(count - 1) % PRIMES_SHOWN]);
+  snprintf(text, sizeof text, "Largest: %lu", (unsigned long)job->largest[(count - 1) % PRIMES_SHOWN]);
   os_PutStrFull(text);
 }
 

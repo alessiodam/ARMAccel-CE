@@ -25,6 +25,7 @@ typedef struct {
 #define PAGE 7
 #define RESULTS "ARMCHECK"
 #define LINE 48
+#define MOST_TESTS 160
 
 static const char *const functions[] = {"",
                                         "X25519",
@@ -54,13 +55,14 @@ static const char *const functions[] = {"",
                                         "DSA44 verify"};
 static uint8_t input[4096], output[4096], expected[4096];
 static const uint16_t *next = indices;
-static const char *names[COUNT(cases) + 64];
-static bool passed[COUNT(names)];
-static unsigned took[COUNT(names)];
+static const char *names[MOST_TESTS];
+static bool passed[MOST_TESTS];
+static unsigned took[MOST_TESTS];
 static unsigned tests, failures, startup;
 static clock_t began;
 static uint8_t status, info[ARMACCEL_INFO_SIZE + ARMACCEL_RELEASE_SIZE];
-static char report[(COUNT(names) + 4) * LINE];
+static char report[(MOST_TESTS + 4) * LINE];
+_Static_assert(COUNT(cases) + 64 <= MOST_TESTS, "Too many tests");
 
 static void text(uint8_t row, const char *s)
 {
@@ -142,15 +144,15 @@ static void crypto(void)
     const armaccel_input_t in = {input, c->input};
     const armaccel_output_t out = {output, c->output};
     memset(output, 0xa5, c->output);
-    uint8_t status = armaccel_call(c->function, &in, 1, &out, 1);
-    finish(status == c->status && !memcmp(output, expected, c->output));
+    uint8_t result = armaccel_call(c->function, &in, 1, &out, 1);
+    finish(result == c->status && !memcmp(output, expected, c->output));
     if (c->function == ARMACCEL_X25519 && c->status == ARMACCEL_JOB_OK) {
       start("One-time result");
       uint8_t ticket = armaccel_crypto(c->function, &in, 1);
-      clock_t began = clock();
-      do status = armaccel_crypto_result(ticket, &out, 1);
-      while (!status && clock() - began < 3 * CLOCKS_PER_SEC);
-      finish(ticket && status == ARMACCEL_JOB_OK && !memcmp(output, expected, c->output) &&
+      clock_t sent = clock();
+      do result = armaccel_crypto_result(ticket, &out, 1);
+      while (!result && clock() - sent < 3 * CLOCKS_PER_SEC);
+      finish(ticket && result == ARMACCEL_JOB_OK && !memcmp(output, expected, c->output) &&
              armaccel_crypto_result(ticket, &out, 1) == ARMACCEL_JOB_LOST);
     }
   }
@@ -241,7 +243,8 @@ static bool upper_closed(void)
 {
   uint8_t byte = 1;
   return !armaccel_read(UPPER, &byte, 1) && !armaccel_write(UPPER, &byte, 1) && !armaccel_write(UPPER - 1, input, 2) &&
-         armaccel_read(UPPER - 1, &byte, 1);
+         !armaccel_write(0x10000, &byte, 1) && !armaccel_read(0x10000, &byte, 1) && !armaccel_run(0x10000, 0) &&
+         !armaccel_run(0, 0x10000) && armaccel_read(UPPER - 1, &byte, 1);
 }
 
 static bool upper_is(uint8_t value)
@@ -387,10 +390,10 @@ static bool sensor(uint8_t channel)
   uint16_t samples[16];
   if (!armaccel_adc(channel, 4, COUNT(samples))) return false;
   clock_t t = clock();
-  uint8_t status;
-  do status = armaccel_adc_result(samples, COUNT(samples));
-  while (!status && clock() - t < 2 * CLOCKS_PER_SEC);
-  if (status != ARMACCEL_JOB_OK) return false;
+  uint8_t result;
+  do result = armaccel_adc_result(samples, COUNT(samples));
+  while (!result && clock() - t < 2 * CLOCKS_PER_SEC);
+  if (result != ARMACCEL_JOB_OK) return false;
   for (unsigned i = 0; i < COUNT(samples); i++)
     if (!samples[i] || samples[i] == 65535) return false;
   return true;

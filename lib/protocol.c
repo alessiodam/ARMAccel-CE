@@ -58,7 +58,7 @@ bool fast_open(const uint8_t *cdb, bool in, size_t size)
   uint8_t *at = request + 1;
   uint8_t check = ARMACCEL_FAST_MAGIC;
 
-  if (!chip_idle && armaccel_sync() != ARMACCEL_SYNC_APP) return false;
+  if (size > ARMACCEL_POOL_BORROWED_SIZE || (!chip_idle && armaccel_sync() != ARMACCEL_SYNC_APP)) return false;
   request[0] = check;
   check ^= *at++ = in ? *cdb | ARMACCEL_FAST_TO_EZ80 : *cdb;
   for (uint8_t left = ARMACCEL_FAST_ARGUMENTS; --left;) check ^= *at++ = *++cdb;
@@ -95,7 +95,6 @@ bool fast_close(uint8_t op)
 
 static bool fast_command(const uint8_t *cdb, bool in, uint8_t *data, size_t size)
 {
-  if (size > ARMACCEL_POOL_BORROWED_SIZE) return false;
   for (uint8_t tries = FAST_COMMAND_TRIES; tries--;) {
     uint8_t *at = data;
     size_t left = size;

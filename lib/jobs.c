@@ -270,6 +270,7 @@ bool armaccel_random(void *out, size_t size)
 
 static bool pool_copy(uint8_t op, unsigned offset, uint8_t *data, size_t size)
 {
+  if (offset > ARMACCEL_POOL_BORROWED_SIZE || size > ARMACCEL_POOL_BORROWED_SIZE - offset) return false;
   while (size) {
     unsigned part = smaller(size, chip_fast ? ARMACCEL_POOL_BORROWED_SIZE : ARMACCEL_MAX_DATA);
     uint8_t cdb[COMMAND_SIZE] = {op};
@@ -295,6 +296,7 @@ bool armaccel_run(unsigned entry, unsigned argument)
 {
   uint8_t cdb[COMMAND_SIZE] = {ARMACCEL_OP_RUN};
 
+  if (entry >= ARMACCEL_POOL_BORROWED_SIZE || argument >= ARMACCEL_POOL_BORROWED_SIZE) return false;
   put16(cdb + COMMAND_OFFSET, entry);
   put16(cdb + COMMAND_TOTAL, argument);
   run_tag = cdb[COMMAND_TAG] = next_tag();
