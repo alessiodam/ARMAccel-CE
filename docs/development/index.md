@@ -23,7 +23,7 @@ This runs the compiled crypto in QEMU, and compares it with Python's `cryptograp
 
 Run `make -C test/device` after building the firmware and installing the library in the toolchain. This runs the QEMU suite and packs its requests and checked responses into `test/device/bin/ARMCHECK.8xp`. The inputs include generated test keys. Never use them outside the tests.
 
-Send that program to a calculator with the matching firmware and library. Run `ARMCHECK` and wait for the recovery prompt. The program checks the version, transfers, all 26 crypto functions, single-use results, streaming hashes, HMAC, AES-GCM, the 16 KB kernel memory, a kernel against its eZ80 implementation, borrowed memory, whether a kernel can see crypto data, and three ADC channels. The ADC tests check for a response within range, not calibration.
+Send that program to a calculator with the matching firmware and library. Run `ARMCHECK` and wait for the recovery prompt. The result and time of every test are saved in the AppVar `ARMCHECK`. The program checks the version, transfers, all 26 crypto functions, single-use results, streaming hashes, HMAC, AES-GCM, the 16 KB kernel memory, a kernel against its eZ80 implementation, borrowed memory, whether a kernel can see crypto data, and three ADC channels. The ADC tests check for a response within range, not calibration.
 
 Press **Enter** to deliberately fault the coprocessor and check that communication recovers, or **Clear** to skip it. The summary opens at the first failure. Use the up and down arrows to review results and **Clear** to exit. The tests use RAM and do not write firmware.
 

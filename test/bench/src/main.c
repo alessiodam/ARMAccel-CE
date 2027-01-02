@@ -165,13 +165,14 @@ int main(void)
     print(text, 4, y + 20, GREEN);
     print("ARM = chip + sending data. Green: ARM", 4, y + 34, GREY);
 
-    ti_var_t file = ti_Open("ARMBENCH", "w");
-    if (file) {
-      ti_Write(report, strlen(report), 1, file);
-      ti_SetArchiveStatus(true, file);
-      ti_Close(file);
-    }
     armaccel_cleanup();
+  }
+  ti_var_t file = ti_Open("ARMBENCH", "w");
+  if (file) {
+    if (!*report) sprintf(report, "Error %u\n", result);
+    ti_Write(report, strlen(report), 1, file);
+    ti_SetArchiveStatus(true, file);
+    ti_Close(file);
   }
   print("Press a key", 228, 228, GREY);
   while (!os_GetCSC()) {}
