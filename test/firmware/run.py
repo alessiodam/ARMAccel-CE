@@ -256,6 +256,8 @@ def random_tests():
                label=f"{length} bytes, {len(extra)} extra")
     for way, label in enumerate(("stuck", "sawtooth", "periodic", "lopsided"), 1):
         expect("RANDOM", struct.pack("<HB", 32, way), status=REJECTED, label=f"{label} sensor")
+    for way, label in ((6, "drifting"), (7, "alternating")):
+        expect("RANDOM", struct.pack("<HB", 32, way), status=REJECTED, label=f"{label} sensor")
     expect("RANDOM", struct.pack("<HB", 32, 5), status=TIMEOUT, label="silent sensor")
     expect("RANDOM", struct.pack("<HB", 0, 0), status=REJECTED, label="no length")
     expect("RANDOM", struct.pack("<HB", 4097, 0), status=REJECTED, label="too long")

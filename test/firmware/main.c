@@ -13,7 +13,7 @@
 #define PAINT 0xA5A5A5A5u
 #define SENSOR_LEVEL 19572
 
-enum { NOISE, STUCK, SAWTOOTH, PERIODIC, LOPSIDED, SILENT };
+enum { NOISE, STUCK, SAWTOOTH, PERIODIC, LOPSIDED, SILENT, DRIFTING, ALTERNATING };
 
 typedef struct {
   uint32_t function, size;
@@ -56,6 +56,8 @@ uint8_t adc_sample(uint8_t input, uint8_t average, unsigned count, uint16_t *out
     if (way == STUCK && i >= count / 2) out[i] = SENSOR_LEVEL;
     if (way == SAWTOOTH) out[i] = SENSOR_LEVEL + i * 37;
     if (way == PERIODIC && i >= 7) out[i] = out[i - 7];
+    if (way == DRIFTING && i) out[i] = out[i - 1] + (noise >> 28);
+    if (way == ALTERNATING) out[i] += i % 2 * 100;
     if (way == LOPSIDED && noise >> 30) out[i] = SENSOR_LEVEL;
   }
   return ARMACCEL_JOB_OK;

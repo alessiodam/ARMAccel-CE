@@ -7,9 +7,10 @@
 #define SUM_OF_16 4
 #define LONGEST_REPEAT 30
 #define WINDOW 512
-#define MOST_IN_WINDOW 325
+#define MOST_IN_WINDOW 324
 #define LAGS 16
 #define MOST_PREDICTED 640
+#define CORRELATION_LIMIT 4
 
 static bool stuck(const uint16_t *samples)
 {
@@ -53,8 +54,27 @@ static bool steady(const uint16_t *samples)
   return same > MOST_PREDICTED;
 }
 
+static bool correlated(const uint16_t *samples)
+{
+  uint32_t sum = 0;
+  int64_t square = 0, product = 0;
+  int32_t mean, last = 0;
+
+  for (unsigned i = 0; i < SAMPLES; i++) sum += samples[i];
+  mean = sum / SAMPLES;
+  for (unsigned i = 0; i < SAMPLES; i++) {
+    int32_t distance = samples[i] - mean;
+
+    square += (int64_t)distance * distance;
+    product += (int64_t)distance * last;
+    last = distance;
+  }
+  if (product < 0) product = -product;
+  return product * CORRELATION_LIMIT >= square;
+}
+
 static bool healthy(const uint16_t *samples)
-{ return !stuck(samples) && !lopsided(samples) && !periodic(samples) && !steady(samples); }
+{ return !stuck(samples) && !lopsided(samples) && !periodic(samples) && !steady(samples) && !correlated(samples); }
 
 uint8_t run_random(uint8_t *in, unsigned size, crypto_output_t *out)
 {
