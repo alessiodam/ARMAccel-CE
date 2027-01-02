@@ -4,7 +4,8 @@
 #define BLOCK ARMACCEL_AES_BLOCK
 #define NONCE 12
 #define LONGEST_KEY 32
-#define FIRST_DATA_BLOCK 2
+#define DATA_PARTS 5
+#define SHORT 1024
 
 typedef struct {
   const armaccel_gcm_t *gcm;
@@ -16,9 +17,8 @@ typedef struct {
 
 static void wipe(void *at, size_t size)
 {
-  volatile uint8_t *byte = at;
-
-  while (size--) *byte++ = 0;
+  memset(at, 0, size);
+  asm volatile("" : : "r"(at) : "memory");
 }
 
 static void put_be(uint8_t *at, uint32_t value)
@@ -29,90 +29,115 @@ static void put_be(uint8_t *at, uint32_t value)
   at[3] = (uint8_t)value;
 }
 
-static bool run(state_t *state, uint8_t mode, const uint8_t counter[BLOCK], const void *in, void *out, size_t size)
+static uint8_t zeros[LONGEST_KEY];
+
+static size_t padding(size_t size)
+{ return -size & (BLOCK - 1); }
+
+static bool run(state_t *state, uint8_t mode, const uint8_t counter[BLOCK], const armaccel_input_t data[DATA_PARTS],
+                void *out, size_t size)
 {
-  const uint8_t zeros[LONGEST_KEY] = {0};
   const armaccel_gcm_t *gcm = state->gcm;
   const uint8_t header[4] = {mode, (uint8_t)gcm->key_size};
+  uint8_t extra[BLOCK];
   const armaccel_input_t inputs[] = {{header, sizeof header},
                                      {gcm->key, gcm->key_size},
                                      {zeros, LONGEST_KEY - gcm->key_size},
                                      {counter, BLOCK},
                                      {state->hash_key, BLOCK},
                                      {state->mac, BLOCK},
-                                     {in, size}};
-  const armaccel_output_t outputs[] = {{state->mac, BLOCK}, {out, out ? size : 0}};
+                                     data[0],
+                                     data[1],
+                                     data[2],
+                                     data[3],
+                                     data[4]};
+  const armaccel_output_t outputs[] = {{state->mac, BLOCK}, {out, out ? size : 0}, {extra, out ? padding(size) : 0}};
+  bool ok = armaccel_call(ARMACCEL_AES, inputs, 6 + DATA_PARTS, outputs, 3) == ARMACCEL_JOB_OK;
 
-  return armaccel_call(ARMACCEL_AES, inputs, 7, outputs, 2) == ARMACCEL_JOB_OK;
+  wipe(extra, sizeof extra);
+  return ok;
 }
 
 static bool cipher(state_t *state, uint8_t mode, const void *in, void *out, size_t size)
 {
+  const armaccel_input_t data[DATA_PARTS] = {{in, size}, {zeros, padding(size)}};
   uint8_t counter[BLOCK];
 
   memcpy(counter, state->gcm->nonce, NONCE);
   put_be(counter + NONCE, state->block);
   state->block += size / BLOCK;
-  return run(state, mode, counter, in, out, size);
+  return run(state, mode, counter, data, out, size);
 }
 
 static bool authenticate(state_t *state, const uint8_t *data, size_t size)
 {
-  uint8_t last[BLOCK] = {0};
-
-  for (size_t part; size >= BLOCK; data += part, size -= part) {
-    part = size > ARMACCEL_BULK_MAX ? ARMACCEL_BULK_MAX : size & ~(size_t)(BLOCK - 1);
-    if (!run(state, ARMACCEL_AES_GHASH, last, data, NULL, part)) return false;
+  for (size_t part; size; data += part, size -= part) {
+    part = size > ARMACCEL_BULK_MAX ? ARMACCEL_BULK_MAX : size;
+    const armaccel_input_t parts[DATA_PARTS] = {{data, part}, {zeros, padding(part)}};
+    if (!run(state, ARMACCEL_AES_GHASH, zeros, parts, NULL, 0)) return false;
   }
-  if (!size) return true;
-  memcpy(last, data, size);
-  return run(state, ARMACCEL_AES_GHASH, last, last, NULL, BLOCK);
+  return true;
 }
 
 static bool start(state_t *state, const armaccel_gcm_t *gcm)
 {
-  const uint8_t zeros[BLOCK] = {0};
-
   if (gcm->key_size > LONGEST_KEY) return false;
   memset(state, 0, sizeof *state);
   state->gcm = gcm;
   state->block = 1;
-  return run(state, ARMACCEL_AES_CTR, zeros, zeros, state->hash_key, BLOCK) &&
-         cipher(state, ARMACCEL_AES_CTR, zeros, state->mask, BLOCK) && authenticate(state, gcm->aad, gcm->aad_size);
+  if (!cipher(state, ARMACCEL_AES_CCM_ENCRYPT, zeros, state->mask, BLOCK)) return false;
+  memcpy(state->hash_key, state->mac, BLOCK);
+  memset(state->mac, 0, BLOCK);
+  return true;
 }
 
-static bool finish(state_t *state, size_t size, uint8_t tag[BLOCK])
+static bool finish(state_t *state, const uint8_t *data, size_t size, bool pending, uint8_t tag[BLOCK])
 {
+  const armaccel_gcm_t *gcm = state->gcm;
+  size_t aad = pending ? gcm->aad_size : 0, rest = pending ? size : size % BLOCK;
   uint8_t lengths[BLOCK] = {0};
+  armaccel_input_t parts[DATA_PARTS] = {
+      {gcm->aad, aad}, {zeros, padding(aad)}, {data, rest}, {zeros, padding(rest)}, {lengths, BLOCK}};
 
-  put_be(lengths + 4, (uint32_t)state->gcm->aad_size << 3);
+  put_be(lengths + 4, (uint32_t)gcm->aad_size << 3);
   put_be(lengths + 12, (uint32_t)size << 3);
-  if (!authenticate(state, lengths, BLOCK)) return false;
+  if (!pending) parts[2].data = data + size - rest;
+  else if (aad + rest > ARMACCEL_BULK_MAX - 3 * BLOCK) {
+    if (!authenticate(state, gcm->aad, aad) || !authenticate(state, data, rest)) return false;
+    parts[0].size = parts[1].size = parts[2].size = parts[3].size = 0;
+  }
+  if (!run(state, ARMACCEL_AES_GHASH, zeros, parts, NULL, 0)) return false;
   for (uint8_t i = 0; i < BLOCK; i++) tag[i] = state->mac[i] ^ state->mask[i];
   return true;
 }
 
-static bool crypt(state_t *state, bool encrypt, const uint8_t *in, uint8_t *out, size_t size)
+static bool crypt(state_t *state, const uint8_t *in, uint8_t *out, size_t size)
 {
-  uint8_t last[BLOCK] = {0};
-  bool ok;
-
-  for (size_t part; size >= BLOCK; in += part, out += part, size -= part) {
-    part = size > ARMACCEL_BULK_MAX ? ARMACCEL_BULK_MAX : size & ~(size_t)(BLOCK - 1);
-    if (!cipher(state, encrypt ? ARMACCEL_AES_GCM_ENCRYPT : ARMACCEL_AES_CTR, in, out, part)) return false;
+  for (size_t part; size; in += part, out += part, size -= part) {
+    part = size > ARMACCEL_BULK_MAX ? ARMACCEL_BULK_MAX : size;
+    if (!cipher(state, ARMACCEL_AES_CTR, in, out, part)) return false;
   }
-  if (!size) return true;
-  memcpy(last, in, size);
-  ok = cipher(state, ARMACCEL_AES_CTR, last, last, BLOCK);
-  if (ok) memcpy(out, last, size);
-  wipe(last, sizeof last);
-  return ok && (!encrypt || authenticate(state, out, size));
+  return true;
+}
+
+static bool seal(state_t *state, const uint8_t *in, uint8_t *out, size_t size, uint8_t tag[BLOCK])
+{
+  size_t whole = size & ~(size_t)(BLOCK - 1);
+  size_t at = 0;
+
+  if (size <= SHORT) return crypt(state, in, out, size) && finish(state, out, size, true, tag);
+  if (!authenticate(state, state->gcm->aad, state->gcm->aad_size)) return false;
+  for (size_t part; at < whole; at += part) {
+    part = whole - at > ARMACCEL_BULK_MAX ? ARMACCEL_BULK_MAX : whole - at;
+    if (!cipher(state, ARMACCEL_AES_GCM_ENCRYPT, in + at, out + at, part)) return false;
+  }
+  return crypt(state, in + at, out + at, size - at) && finish(state, out, size, false, tag);
 }
 
 bool armaccel_gcm_encrypt(const armaccel_gcm_t *gcm, const void *in, void *out, size_t size, uint8_t tag[BLOCK])
 {
   state_t state;
-  bool ok = start(&state, gcm) && crypt(&state, true, in, out, size) && finish(&state, size, tag);
+  bool ok = start(&state, gcm) && seal(&state, in, out, size, tag);
 
   if (!ok) wipe(out, size);
   wipe(&state, sizeof state);
@@ -123,10 +148,10 @@ bool armaccel_gcm_decrypt(const armaccel_gcm_t *gcm, const void *in, void *out, 
 {
   state_t state;
   uint8_t expected[BLOCK], difference = 0;
-  bool ok = start(&state, gcm) && authenticate(&state, in, size) && finish(&state, size, expected);
+  bool ok = start(&state, gcm) && finish(&state, in, size, true, expected);
 
   for (uint8_t i = 0; i < BLOCK; i++) difference |= expected[i] ^ tag[i];
-  ok = ok && !difference && crypt(&state, false, in, out, size);
+  ok = ok && !difference && crypt(&state, in, out, size);
   if (!ok) wipe(out, size);
   wipe(&state, sizeof state);
   wipe(expected, sizeof expected);

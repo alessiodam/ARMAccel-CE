@@ -20,7 +20,7 @@
 #define ROOM_TO_SEND 2
 #define BUSY 4
 #define INTERRUPTS_ENABLED 4
-#define TURNAROUND_SPINS 20
+#define TURNAROUND_SPINS "40"
 #define BOOTLOADER_SPINS 2
 
 bool spi_for_bootloader;
@@ -30,7 +30,7 @@ static void configure(const uint8_t control[CONTROL_SIZE])
   for (uint8_t i = 0; i < CONTROL_SIZE; i++) SPI[CONTROL + i] = control[i];
 }
 
-static void reset_queues(void)
+static inline void reset_queues(void)
 {
   SPI[ENABLE] = ENABLE_RESET;
   SPI[ENABLE] = ENABLE_IDLE;
@@ -62,12 +62,14 @@ void spi_to_lcd(void)
   SPI[TRANSMIT] = 1;
 }
 
-static void send(const uint8_t *from, size_t size)
+static void __attribute__((noinline)) send(const uint8_t *from, size_t size)
 {
+  const uint8_t *end = from + size;
+
   do {
     while (!(SPI[STATUS] & ROOM_TO_SEND)) {}
     SPI[DATA] = *from++;
-  } while (--size);
+  } while (from != end);
 }
 
 static void send_slowly(const uint8_t *from, size_t size)
@@ -87,7 +89,7 @@ static void receive(uint8_t *to, size_t size)
   } while (--size);
 }
 
-void spi_frame(const uint8_t *tx, uint8_t *rx, size_t size)
+static inline uint8_t interrupts_off(void)
 {
   uint8_t enabled;
 
@@ -95,6 +97,21 @@ void spi_frame(const uint8_t *tx, uint8_t *rx, size_t size)
                :
                : "r"(&enabled)
                : "a", "bc", "cc", "memory");
+  return enabled;
+}
+
+static inline void frame_end(uint8_t enabled)
+{
+  SPI[ENABLE] = 0;
+  SPI[TRANSMIT] = 0;
+  reset_queues();
+  if (enabled & INTERRUPTS_ENABLED) asm volatile("ei");
+  asm volatile("ld b, " TURNAROUND_SPINS "\n\tdjnz $" : : : "bc", "cc");
+}
+
+void spi_frame(const uint8_t *tx, uint8_t *rx, size_t size)
+{
+  uint8_t enabled = interrupts_off();
 
   SPI[FRAME_MODE] = (tx && rx) ? BOTH_WAYS : ONE_WAY;
   SPI[TRANSMIT] = tx != NULL;
@@ -108,15 +125,21 @@ void spi_frame(const uint8_t *tx, uint8_t *rx, size_t size)
   else receive(rx, size);
   if (tx)
     while ((SPI[RECEIVED_COUNT] & 0xF0) || (SPI[PENDING_COUNT] & 3) || (SPI[STATUS] & BUSY)) {}
-  SPI[ENABLE] = 0;
-  SPI[TRANSMIT] = 0;
-  reset_queues();
-  if (enabled & INTERRUPTS_ENABLED) asm volatile("ei");
-  for (volatile uint8_t i = 0; i < TURNAROUND_SPINS; i++) {}
+  frame_end(enabled);
 }
 
 uint8_t spi_exchange(uint8_t byte)
 {
-  spi_frame(&byte, &byte, 1);
+  uint8_t enabled = interrupts_off();
+
+  SPI[FRAME_MODE] = BOTH_WAYS;
+  SPI[TRANSMIT] = 1;
+  SPI[ENABLE] = ENABLE_RESET;
+  SPI[ENABLE] = ENABLE_RECEIVE;
+  SPI[DATA] = byte;
+  while (!(SPI[STATUS] & 0xF0)) {}
+  byte = SPI[DATA];
+  while (SPI[STATUS] & BUSY) {}
+  frame_end(enabled);
   return byte;
 }

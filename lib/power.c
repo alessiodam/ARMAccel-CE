@@ -5,12 +5,13 @@
 #define PORT_POWER (*(volatile uint8_t *)0xD000C2)
 #define PORT_POWERED 4
 #define RESCUE_TRIES 250
-#define START_TRIES 30
+#define START_TRIES 150
 #define STARTS 2
 #define RESCUE_BOOT_REPLIES 20
-#define START_BOOT_REPLIES 2
+#define START_BOOT_REPLIES 6
 #define FIRST_POLL_MS 10
 #define POLL_MS 100
+#define START_POLL_MS 20
 #define OFF_MS 500
 #define IDENTIFY_TRIES 5
 #define IDENTIFY_MS 50
@@ -48,6 +49,7 @@ static uint8_t power_up(bool rescue)
     chip_wait_ms(OFF_MS);
   }
   chip_powered = true;
+  chip_fast = false;
   chip_power_on();
   chip_select();
   spi_to_chip();
@@ -55,7 +57,7 @@ static uint8_t power_up(bool rescue)
     uint8_t mode;
 
     chip_wait_ms(delay);
-    delay = POLL_MS;
+    delay = rescue ? POLL_MS : START_POLL_MS;
     mode = armaccel_sync();
     if (mode == ARMACCEL_SYNC_APP) return mode;
     boot = mode ? boot + 1 : 0;
@@ -72,9 +74,12 @@ static bool is_ours(void)
 {
   uint8_t reply[INQUIRY_SIZE];
 
-  return armaccel_op(ARMACCEL_OP_INQUIRY, true, reply, INQUIRY_SIZE) &&
-         !memcmp(reply + INQUIRY_VENDOR, ARMACCEL_VENDOR, VENDOR_SIZE) &&
-         armaccel_op(ARMACCEL_OP_INFO, true, reply, ARMACCEL_INFO_SIZE) && reply[0] == ARMACCEL_VERSION;
+  if (!armaccel_op(ARMACCEL_OP_INQUIRY, true, reply, INQUIRY_SIZE) ||
+      memcmp(reply + INQUIRY_VENDOR, ARMACCEL_VENDOR, VENDOR_SIZE) ||
+      !armaccel_op(ARMACCEL_OP_INFO, true, reply, ARMACCEL_INFO_SIZE) || reply[0] != ARMACCEL_VERSION)
+    return false;
+  chip_fast = reply[ARMACCEL_INFO_FEATURES] & ARMACCEL_FEATURE_FAST;
+  return true;
 }
 
 uint8_t armaccel_init(void)
@@ -107,7 +112,7 @@ void armaccel_cleanup(void)
 
 void armaccel_close(void)
 {
-  chip_powered = false;
+  chip_powered = chip_idle = chip_fast = false;
   chip_power_off();
   spi_to_lcd();
 }
@@ -128,6 +133,7 @@ bool armaccel_enter_bootloader(void)
   static const uint8_t request[8] = {0xA1, 0xFF, 0x55, 0xAA};
   uint8_t mode = armaccel_sync();
 
+  chip_idle = chip_fast = false;
   if (mode != ARMACCEL_SYNC_APP) return mode == ARMACCEL_SYNC_BOOT;
   spi_frame(request, NULL, sizeof request);
   chip_wait_ready(BOOT_REPLY);

@@ -12,26 +12,16 @@ typedef void (*vector_t)(void);
 extern uint32_t _estack, _sidata, _sdata, _edata;
 void SysTick_Handler(void);
 
-void wipe(volatile void *from, volatile void *to)
-{
-  volatile uint8_t *at = from;
-
-  while (at < (volatile uint8_t *)to && (uintptr_t)at % sizeof(uint32_t)) *at++ = 0;
-  for (; at + sizeof(uint32_t) <= (volatile uint8_t *)to; at += sizeof(uint32_t)) *(volatile uint32_t *)at = 0;
-  while (at < (volatile uint8_t *)to) *at++ = 0;
-}
-
 static void __attribute__((naked, noinline)) wipe_free_memory(uintptr_t from __attribute__((unused)))
 {
   asm volatile(".syntax unified\n"
                "movs r1, #0\n"
+               "movs r3, #0\n"
                "mov r2, sp\n"
-               "1: cmp r0, r2\n"
-               "bhs 2f\n"
-               "str r1, [r0]\n"
-               "adds r0, #4\n"
-               "b 1b\n"
-               "2: bx lr\n");
+               "1: stmia r0!, {r1, r3}\n"
+               "cmp r0, r2\n"
+               "blo 1b\n"
+               "bx lr\n");
 }
 
 void wipe_stack(void)

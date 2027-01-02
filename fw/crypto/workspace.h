@@ -4,15 +4,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 void *workspace_take(size_t size);
 
 static inline void secure_zero(void *at, size_t size)
-{
-  volatile uint8_t *byte = at;
-
-  while (size--) *byte++ = 0;
-}
+{ wipe(at, (uint8_t *)at + size); }
 
 static inline bool bytes_equal(const void *a, const void *b, size_t size)
 {

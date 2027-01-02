@@ -30,7 +30,25 @@ and a 13-byte status. While a job runs, the chip does not answer.
 | `SECRET` | `48` | Result of a crypto job. Can be read once |
 | `BORROW` | `49` | Add the crypto memory to kernel memory, until the next crypto job |
 
-The first eight bytes of `INFO` are unchanged. A request for 11 bytes also returns major, minor and patch in bytes 8–10. Older firmware returns zeros there. The protocol number in byte 0 controls compatibility, independently of release numbering.
+Byte 3 of `INFO` lists features. Bit 0 means that the firmware takes [fast requests](#fast-requests); older firmware returns 0. The rest of the first eight bytes is unchanged. A request for 11 bytes also returns major, minor and patch in bytes 8–10. Older firmware returns zeros there. The protocol number in byte 0 controls compatibility, independently of release numbering.
+
+### Fast requests
+
+The library uses these when the firmware offers them. Older libraries and firmware keep using the frames above.
+
+| Byte | Content |
+| --- | --- |
+| 0 | `F5` |
+| 1 | Operation, plus `80` when the data goes to the eZ80 |
+| 2–7 | Function, offset (2), size or argument (2) and tag, as in the normal request |
+| 8–9 | Length of the data |
+| 10 | XOR of bytes 0–9 |
+
+- While the chip is idle, a request needs no `A5` first. After a job starts, the library synchronizes once.
+- `WRITE`, `READ`, `CRYPTO` and `SECRET` move everything with one request, in frames of 512 bytes. Interrupts are on between frames.
+- Data to the chip follows the request directly. Before data to the eZ80, the chip sends `00` and the operation plus 1.
+- The chip ends every request with `00` and the operation plus 1, or `EE` when it refused the request or missed a part. There is no status frame. The library then tries again.
+- `SECRET` starts with a 2-byte frame that holds the status and the tag. The chip wipes the result once all of it was sent.
 
 Every job carries a tag, and its result carries the same one. A result with another tag counts as lost. The chip refuses to
 hand out a crypto result without the tag of its job, so two users of the chip cannot get each other's secrets.

@@ -163,6 +163,29 @@ bool crypto_load(unsigned offset, const uint8_t *from, unsigned length)
   return true;
 }
 
+void crypto_start_whole(void)
+{
+  if (borrowed == BORROWED) borrowed = LOST;
+  memset(&secret, 0, sizeof secret);
+  uploaded = 0;
+  crypto_dirty = true;
+}
+
+bool crypto_end_whole(unsigned length, bool ok)
+{
+  uint8_t *area = (uint8_t *)ARMACCEL_CRYPTO_AREA;
+
+  if (ok) wipe(area + length, area + ARMACCEL_CRYPTO_AREA_SIZE);
+  else crypto_forget();
+  return ok;
+}
+
+const crypto_output_t *crypto_result(const uint8_t **header)
+{
+  *header = secret.header;
+  return &secret.output;
+}
+
 bool crypto_is_result(uint8_t tag)
 { return tag && secret.header[0] && secret.header[1] == tag; }
 
