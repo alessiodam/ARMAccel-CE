@@ -7,7 +7,9 @@
 #define RESCUE_TRIES 250
 #define START_TRIES 30
 #define STARTS 2
-#define STEADY_BOOT 20
+#define RESCUE_BOOT_REPLIES 20
+#define START_BOOT_REPLIES 2
+#define FIRST_POLL_MS 10
 #define POLL_MS 100
 #define OFF_MS 500
 #define IDENTIFY_TRIES 5
@@ -29,8 +31,15 @@ void chip_wait_ms(uint16_t ms)
 bool armaccel_supported(void)
 { return chip_locate() == ARMACCEL_OK; }
 
-static uint8_t power_up(uint8_t tries)
+static uint8_t power_up(bool rescue)
 {
+  // Probe once early on normal startup, in addition to the regular polls.
+  uint8_t delay = rescue ? POLL_MS : FIRST_POLL_MS;
+  uint8_t tries = rescue ? RESCUE_TRIES : START_TRIES + 1;
+  // A persistent bootloader response calls for a power cycle. Keep the
+  // longer confirmation window for recovery and the full wait for silence.
+  const uint8_t boot_replies = rescue ? RESCUE_BOOT_REPLIES : START_BOOT_REPLIES;
+
   if (!armaccel_supported()) return 0;
   if (PORT_POWER & PORT_POWERED) {
     chip_select();
@@ -45,18 +54,19 @@ static uint8_t power_up(uint8_t tries)
   for (uint8_t boot = 0; tries--;) {
     uint8_t mode;
 
-    chip_wait_ms(POLL_MS);
+    chip_wait_ms(delay);
+    delay = POLL_MS;
     mode = armaccel_sync();
     if (mode == ARMACCEL_SYNC_APP) return mode;
     boot = mode ? boot + 1 : 0;
-    if (boot == STEADY_BOOT) return mode;
+    if (boot == boot_replies) return mode;
   }
   armaccel_close();
   return 0;
 }
 
 uint8_t armaccel_open_any(void)
-{ return power_up(RESCUE_TRIES); }
+{ return power_up(true); }
 
 static bool is_ours(void)
 {
@@ -77,7 +87,7 @@ uint8_t armaccel_init(void)
     return ARMACCEL_OK;
   }
   for (uint8_t starts = 0; starts < STARTS && (!starts || result == ARMACCEL_SYNC_BOOT); starts++)
-    result = power_up(START_TRIES);
+    result = power_up(false);
   if (!result) return ARMACCEL_NO_ANSWER;
   for (uint8_t tries = 0; result == ARMACCEL_SYNC_APP && tries < IDENTIFY_TRIES; tries++) {
     if (is_ours()) {
