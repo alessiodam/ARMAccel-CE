@@ -22,6 +22,7 @@ make -C fw
 make -C calc
 make -C example/kernel
 make -C example/crypto
+make -C example/raytrace
 make -C example/all
 make -C benchmark
 ```
